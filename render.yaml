@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: capture-the-flag-battles
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    # Deploys only when you ask for it in the dashboard.
+    autoDeployTrigger: "off"
+    envVars:
+      # The JSON of a Firebase service account. Typed in Render's dashboard, never kept in the repository.
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false

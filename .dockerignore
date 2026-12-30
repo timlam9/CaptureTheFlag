@@ -1,0 +1,7 @@
+*
+!rules
+!server
+server/build
+server/.gradle
+server/.kotlin
+**/*service-account*.json
