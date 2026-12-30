@@ -13,6 +13,7 @@ import io.ktor.server.auth.principal
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.path
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
@@ -68,6 +69,7 @@ fun Application.battleServer(battles: BattleService, verifyToken: suspend (Strin
 
 private suspend fun RoutingContext.act(action: suspend ApplicationCall.() -> Boolean) {
     val accepted = call.action()
+    logger.info("{} by {}: {}", call.request.path(), call.player.take(6), if (accepted) "accepted" else "rejected")
     call.respond(if (accepted) HttpStatusCode.OK else HttpStatusCode.Conflict, ActionResult(accepted))
 }
 

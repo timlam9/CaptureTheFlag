@@ -71,7 +71,8 @@ class BattleService(
                 delay((it - now()).coerceAtLeast(0) + 1)
                 timers.remove(battle.battleID, coroutineContext[Job])
                 try {
-                    tick(gameID, battle.battleID)
+                    val changed = tick(gameID, battle.battleID)
+                    logger.info("The time of battle {} ended: {}", battle.battleID, if (changed) "updated" else "nothing to do")
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
