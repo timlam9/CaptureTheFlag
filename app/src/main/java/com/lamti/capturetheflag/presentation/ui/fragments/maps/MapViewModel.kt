@@ -43,6 +43,8 @@ class MapViewModel @Inject constructor(private val gameEngine: GameEngine) : Vie
     val battleState: StateFlow<BattleState> = gameEngine.battleState
     val battleCountdownSeconds = gameEngine.battleCountdownSeconds
     val battlePlayerCount = gameEngine.battlePlayerCount
+    val battleExpirySeconds = gameEngine.battleExpirySeconds
+    val canJoinBattle = gameEngine.canJoinBattle
 
     fun setMultiplayerBattles(enabled: Boolean, onResult: (Boolean) -> Unit) = viewModelScope.launch {
         onResult(battleActionResult { gameEngine.setMultiplayerBattles(enabled) })
@@ -66,6 +68,7 @@ class MapViewModel @Inject constructor(private val gameEngine: GameEngine) : Vie
     val arMode: StateFlow<ArMode> = gameEngine.arMode
 
     init {
+        gameEngine.wakeUpBattleServer()
         getLastLocation()
         observePlayer()
         observeGame()

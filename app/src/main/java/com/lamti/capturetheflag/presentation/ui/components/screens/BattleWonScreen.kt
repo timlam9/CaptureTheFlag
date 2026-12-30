@@ -36,6 +36,7 @@ fun BattleWonScreen(
     enterBattleScreen: Boolean,
     onEnterBattleScreen: () -> Unit,
     isWinner: Boolean? = null,
+    expirySeconds: Int? = null,
     onLostButtonClicked: () -> Unit
 ) {
     if (!enterBattleScreen) {
@@ -91,6 +92,7 @@ fun BattleWonScreen(
             painter = painterResource(id = teamImage),
             contentDescription = stringResource(R.string.gr_code)
         )
+        if (expirySeconds != null) Text(stringResource(R.string.battle_expires, expirySeconds))
         DefaultButton(
             modifier = Modifier
                 .height(60.dp)

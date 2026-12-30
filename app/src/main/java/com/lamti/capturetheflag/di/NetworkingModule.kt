@@ -1,13 +1,14 @@
 package com.lamti.capturetheflag.di
 
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.ktx.auth
+import com.google.firebase.auth.auth
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ktx.firestore
-import com.google.firebase.ktx.Firebase
+import com.google.firebase.firestore.firestore
+import com.google.firebase.Firebase
 import com.lamti.capturetheflag.data.anchors.CloudAnchorRepositoryImpl
 import com.lamti.capturetheflag.data.authentication.AuthenticationRepository
+import com.lamti.capturetheflag.data.battle.BattleServer
 import com.lamti.capturetheflag.data.firestore.FirebaseDatabaseRepository
 import com.lamti.capturetheflag.data.firestore.FirestoreRepositoryImpl
 import com.lamti.capturetheflag.data.firestore.GamesRepository
@@ -83,11 +84,14 @@ object NetworkingModule {
         databaseRepository: FirebaseDatabaseRepository,
         playersRepository: PlayersRepository,
         gamesRepository: GamesRepository,
+        auth: FirebaseAuth,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
     ): FirestoreRepository = FirestoreRepositoryImpl(
         authenticationRepository = authenticationRepository,
         databaseRepository = databaseRepository,
         playersRepository = playersRepository,
         gamesRepository = gamesRepository,
+        battleServer = BattleServer(auth, ioDispatcher),
     )
 
     @Singleton
@@ -101,6 +105,6 @@ object NetworkingModule {
         firestoreRepository = firestoreRepository,
         locationRepository = locationRepository,
         geofencingRepository = geofencingRepository,
-        coroutineScope = coroutineScope
+        applicationScope = coroutineScope
     )
 }

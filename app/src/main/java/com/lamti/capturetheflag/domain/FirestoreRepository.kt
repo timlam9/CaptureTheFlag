@@ -27,6 +27,8 @@ interface FirestoreRepository {
     // Games
     fun battleTimeMillis(): Long
 
+    suspend fun wakeUpBattleServer(): Boolean
+
     fun observeGame(gameID: String): Flow<Game>
 
     suspend fun getGame(id: String): Game?
@@ -42,7 +44,7 @@ interface FirestoreRepository {
     // Database repository
     fun observePlayersPosition(gameID: String): Flow<List<GamePlayer>>
 
-    suspend fun uploadGamePlayer(position: LatLng)
+    suspend fun uploadGamePlayer(player: Player, position: LatLng)
 
     suspend fun deleteGamePlayer(gameID: String, playerID: String): Boolean
 
@@ -53,6 +55,8 @@ interface FirestoreRepository {
     suspend fun joinBattle(gameID: String, battleID: String, playerID: String): Boolean
 
     suspend fun startBattle(gameID: String, battleID: String, playerID: String): Boolean
+
+    suspend fun expireBattle(gameID: String, battleID: String): Boolean
 
     suspend fun updateReadyToBattle(gameID: String, battleID: String, playerID: String): Boolean
 

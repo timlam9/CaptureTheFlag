@@ -15,6 +15,7 @@ import com.lamti.capturetheflag.domain.game.ActivePlayer
 import com.lamti.capturetheflag.domain.game.Battle
 import com.lamti.capturetheflag.domain.game.BattleMiniGame
 import com.lamti.capturetheflag.domain.game.BattleState
+import com.lamti.capturetheflag.domain.game.BattleSynchronization
 import com.lamti.capturetheflag.domain.game.BattlingPlayer
 import com.lamti.capturetheflag.domain.game.Game
 import com.lamti.capturetheflag.domain.game.GamePlayer
@@ -53,13 +54,18 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 
 class GameEngine @Inject constructor(
     private val firestoreRepository: FirestoreRepository,
     private val locationRepository: LocationRepository,
     private val geofencingRepository: GeofencingRepository,
-    private val coroutineScope: CoroutineScope
+    applicationScope: CoroutineScope
 ) {
+
+    // All the state below is read and written on the main thread only. The player, the game, the
+    // positions and the countdown arrive independently, and would otherwise overwrite each other.
+    private val coroutineScope = CoroutineScope(applicationScope.coroutineContext + Dispatchers.Main)
 
     private val _livePosition: MutableStateFlow<LatLng> = MutableStateFlow(emptyPosition())
     val livePosition: StateFlow<LatLng> = _livePosition
@@ -107,16 +113,33 @@ class GameEngine @Inject constructor(
     val battleCountdownSeconds: StateFlow<Int?> = _battleCountdownSeconds
     private val _battlePlayerCount = MutableStateFlow(0)
     val battlePlayerCount: StateFlow<Int> = _battlePlayerCount
-    private var countdownJob: Job? = null
-    private var countdownKey: Pair<String, Long>? = null
-    private var lobbyJoinJob: Job? = null
+    private val _battleExpirySeconds = MutableStateFlow<Int?>(null)
+    /** Seconds until an unfinished battle is cancelled, with nobody losing. */
+    val battleExpirySeconds: StateFlow<Int?> = _battleExpirySeconds
+
+    /** The battle button joins a battle that is already waiting, instead of starting a new one. */
+    private val _canJoinBattle = MutableStateFlow(false)
+    val canJoinBattle: StateFlow<Boolean> = _canJoinBattle
+
+    private data class BattleTimer(
+        val battleID: String,
+        val state: BattleState,
+        val countdownEndsAt: Long?,
+        val expiresAt: Long?
+    )
+
+    private var battleServerJob: Job? = null
+    private var battleTimerJob: Job? = null
+    private var battleTimer: BattleTimer? = null
 
     suspend fun setMultiplayerBattles(enabled: Boolean): Boolean {
         val current = _game.value
-        if (current.gameID.isBlank()) return false
+        if (current.gameID.isBlank() || !isGameCreator()) return false
         // Existing battles retain their mode; the preference applies to new battles.
         return firestoreRepository.updateGame(current.gameID) { it.copy(multiplayerBattles = enabled) }
     }
+
+    private fun isGameCreator(): Boolean = _player.value.gameDetails?.rank == GameDetails.Rank.Captain
 
     private val battleRequestMutex = Mutex()
 
@@ -147,6 +170,7 @@ class GameEngine @Inject constructor(
 
     private val _enteredGeofenceId = mutableStateOf(EMPTY)
     private val _battleID = mutableStateOf(EMPTY)
+    private var joinableBattleID = EMPTY
     private var hasGeofenceListenerStarted = false
     private var gameObserverJob: Job? = null
     private var observedGameID: String? = null
@@ -174,6 +198,8 @@ class GameEngine @Inject constructor(
             foundOpponentToBattle(_otherPlayers.value)
             _stayInSplashScreen.value = false
             _initialScreen.value = getInitialScreen()
+            // The game may have been unreachable when the app opened, e.g. without a connection.
+            if (!gameDetails?.gameID.isNullOrBlank() && gameObserverJob?.isActive != true) observeGame()
         }
     }.catch {
         Timber.e("[$LOGGER_TAG] Catch observe player error")
@@ -216,10 +242,27 @@ class GameEngine @Inject constructor(
         otherPlayersGameID = null
         _otherPlayers.value = emptyList()
         _battleID.value = EMPTY
+        joinableBattleID = EMPTY
+        _canJoinBattle.value = false
         _showBattleButton.value = EMPTY
     }
 
+    /** Called when the app opens, for the server to be ready before the first battle. */
+    fun wakeUpBattleServer(): Job = coroutineScope.launch { firestoreRepository.wakeUpBattleServer() }
+
+    /** A free host puts the server to sleep after 15 idle minutes, and waking it takes about one. */
+    private fun keepBattleServerAwake() {
+        if (battleServerJob?.isActive == true) return
+        battleServerJob = coroutineScope.launch {
+            while (_game.value.gameState.state in statesBeforeTheEnd) {
+                val isAwake = firestoreRepository.wakeUpBattleServer()
+                delay(if (isAwake) 5 * 60_000L else 60_000L)
+            }
+        }
+    }
+
     private fun stopGameObservers() {
+        battleServerJob?.cancel()
         gameObserverJob?.cancel()
         gameObserverJob = null
         observedGameID = null
@@ -229,10 +272,10 @@ class GameEngine @Inject constructor(
         _battleWinner.value = EMPTY
         _battleWinnerID.value = EMPTY
         _isPlayerReadyToBattle.value = false
-        countdownJob?.cancel()
-        countdownKey = null
+        battleTimerJob?.cancel()
+        battleTimer = null
         _battleCountdownSeconds.value = null
-        lobbyJoinJob?.cancel()
+        _battleExpirySeconds.value = null
     }
 
     private fun publishBattleSnapshot(game: Game) {
@@ -301,27 +344,46 @@ class GameEngine @Inject constructor(
         _isPlayerReadyToBattle.value =
             playerBattle?.players?.firstOrNull { it.id == _player.value.userID }?.ready ?: false
         _battlePlayerCount.value = playerBattle?.players?.size ?: 0
-        val deadline = playerBattle?.countdownEndsAt
-        val key = if (playerBattle?.state == BattleState.StandBy && deadline != null)
-            playerBattle.battleID to deadline else null
-        if (key == countdownKey && countdownJob?.isActive == true) return
-        countdownJob?.cancel()
-        countdownKey = key
+        followBattleTime(playerBattle)
+    }
+
+    private fun Battle.hasExpired() = BattleSynchronization.isExpired(this, firestoreRepository.battleTimeMillis())
+
+    /** Starts the player's battle when its countdown ends, and cancels it when it runs out of time. */
+    private fun followBattleTime(battle: Battle?) {
+        val timer = battle
+            ?.takeIf { it.state != BattleState.Over && (it.countdownEndsAt != null || it.expiresAt != null) }
+            ?.run { BattleTimer(battleID, state, countdownEndsAt.takeIf { state == BattleState.StandBy }, expiresAt) }
+        if (timer == battleTimer && battleTimerJob?.isActive == true) return
+        battleTimerJob?.cancel()
+        battleTimer = timer
         _battleCountdownSeconds.value = null
-        if (key == null) return
+        _battleExpirySeconds.value = null
+        if (timer == null) return
         val gameID = _game.value.gameID
         val playerID = _player.value.userID
-        countdownJob = coroutineScope.launch {
+        battleTimerJob = coroutineScope.launch {
             while (isCurrentGamePlayer(gameID, playerID)) {
-                val remaining = (key.second - firestoreRepository.battleTimeMillis()).coerceAtLeast(0)
-                _battleCountdownSeconds.value = ((remaining + 999) / 1000).toInt()
-                if (remaining == 0L) {
-                    if (firestoreRepository.startBattle(gameID, key.first, playerID)) break
-                    kotlinx.coroutines.delay(1_000)
-                } else kotlinx.coroutines.delay(100)
+                val now = firestoreRepository.battleTimeMillis()
+                val untilStart = timer.countdownEndsAt?.let { (it - now).coerceAtLeast(0) }
+                val untilExpiry = timer.expiresAt?.let { (it - now).coerceAtLeast(0) }
+                _battleCountdownSeconds.value = untilStart?.toSecondsRoundedUp()
+                _battleExpirySeconds.value = untilExpiry?.toSecondsRoundedUp()
+                val isDone = when {
+                    untilExpiry == 0L -> firestoreRepository.expireBattle(gameID, timer.battleID)
+                    untilStart == 0L -> firestoreRepository.startBattle(gameID, timer.battleID, playerID)
+                    else -> {
+                        delay(100)
+                        continue
+                    }
+                }
+                if (isDone) break
+                delay(1_000)
             }
         }
     }
+
+    private fun Long.toSecondsRoundedUp(): Int = ((this + 999) / 1000).toInt()
 
     suspend fun getGame(id: String): Game? = firestoreRepository.getGame(id)
 
@@ -338,7 +400,7 @@ class GameEngine @Inject constructor(
 
     suspend fun createNewGameWithRedCaptain(title: String, miniGame: BattleMiniGame) = coroutineScope.launch {
         val gameID = getRandomString(GAME_CODE_LENGTH)
-        generateQrCode(gameID)
+        withContext(Dispatchers.Default) { generateQrCode(gameID) }
 
         cancelLossCleanup()
         _player.value = _player.value.copy(
@@ -426,6 +488,7 @@ class GameEngine @Inject constructor(
     }
 
     suspend fun createBattle(): Boolean {
+        if (joinableBattleID.isNotBlank()) return joinBattle()
         val requestedGame = _game.value
         val requestingPlayer = _player.value
         val opponentID = _battleID.value
@@ -450,7 +513,7 @@ class GameEngine @Inject constructor(
                 requestingPlayer.status != Player.Status.Lost &&
                 requestedGame.gameState.state == ProgressState.Started &&
                 opponents.any { it.id == opponentID && !it.hasLost } &&
-                requestedGame.battles.none { battle ->
+                requestedGame.battles.filterNot { it.hasExpired() }.none { battle ->
                     battle.players.any { it.id == playerID } ||
                         (battle.players.any { it.id == opponentID } &&
                             !(requestedGame.multiplayerBattles && battle.multiplayer &&
@@ -474,6 +537,20 @@ class GameEngine @Inject constructor(
                 }
             }
             return accepted
+        } finally {
+            _battleRequestInProgress.value = false
+            battleRequestMutex.unlock()
+        }
+    }
+
+    private suspend fun joinBattle(): Boolean {
+        if (!battleRequestMutex.tryLock()) return false
+        _battleRequestInProgress.value = true
+        clearBattleRequestFailure()
+        try {
+            val joined = firestoreRepository.joinBattle(_game.value.gameID, joinableBattleID, _player.value.userID)
+            _battleRequestFailed.value = !joined
+            return joined
         } finally {
             _battleRequestInProgress.value = false
             battleRequestMutex.unlock()
@@ -599,7 +676,12 @@ class GameEngine @Inject constructor(
         onResult(updated)
     }
 
-    private suspend fun GameState.handleGameStateEvents(): Unit = when (state) {
+    private suspend fun GameState.handleGameStateEvents() {
+        if (state in statesBeforeTheEnd) keepBattleServerAwake()
+        handleGameState()
+    }
+
+    private suspend fun GameState.handleGameState(): Unit = when (state) {
         ProgressState.Created -> {
             _enterGameOverScreen.value = false
             _isSafehouseDraggable.value = _player.value.gameDetails?.rank == GameDetails.Rank.Captain
@@ -610,7 +692,8 @@ class GameEngine @Inject constructor(
             if (_player.value.gameDetails?.gameID != null && _player.value.gameDetails?.gameID!!.isNotEmpty()) {
                 _enterGameOverScreen.value = false
                 _isSafehouseDraggable.value = false
-                connectPlayer()
+                // Every write notifies all of the listeners again.
+                if (_player.value.status != Player.Status.Playing) connectPlayer()
                 startLocationUpdates()
                 _arMode.value = ArMode.Placer
                 addGameOverByPlayersCountListener()
@@ -642,10 +725,15 @@ class GameEngine @Inject constructor(
         }
     }
 
-    private suspend fun addGameOverByPlayersCountListener() {
+    // It runs on its own, for the next updates of the game not to wait for the network.
+    private fun addGameOverByPlayersCountListener() {
         val cached = _game.value
         if (cached.greenPlayers.any { !it.hasLost } && cached.redPlayers.any { !it.hasLost }) return
-        firestoreRepository.updateGame(cached.gameID) { latest ->
+        coroutineScope.launch { endGameIfTeamIsOut(cached.gameID) }
+    }
+
+    private suspend fun endGameIfTeamIsOut(gameID: String) {
+        firestoreRepository.updateGame(gameID) { latest ->
             if (latest.gameState.state != ProgressState.SettingFlags &&
                 latest.gameState.state != ProgressState.Started) latest
             else when {
@@ -746,7 +834,8 @@ class GameEngine @Inject constructor(
         val currentGame = _game.value
         val currentPlayer = _player.value
         val playerID = currentPlayer.userID
-        val busyPlayers = currentGame.battles.flatMap { it.players }.map { it.id }.toSet()
+        val currentBattles = currentGame.battles.filterNot { it.hasExpired() }
+        val busyPlayers = currentBattles.flatMap { it.players }.map { it.id }.toSet()
         val ownTeam = when {
             currentGame.redPlayers.any { it.id == playerID && !it.hasLost } -> Team.Red
             currentGame.greenPlayers.any { it.id == playerID && !it.hasLost } -> Team.Green
@@ -762,29 +851,26 @@ class GameEngine @Inject constructor(
             currentPlayer.status != Player.Status.Lost &&
             playerID.isNotBlank() && playerID !in busyPlayers && ownTeam != Team.Unknown &&
             _livePosition.value.isInBattleableGameZone()
-        if (canBattle && lobbyJoinJob?.isActive != true) {
-            val lobby = currentGame.battles.firstOrNull { battle ->
-                battle.multiplayer && battle.state == BattleState.StandBy &&
-                    battle.countdownEndsAt?.let { firestoreRepository.battleTimeMillis() >= it } != true &&
-                    players.any { nearby ->
-                        battle.players.any { it.id == nearby.id } &&
-                            nearby.position.isInBattleableGameZone() &&
-                            _livePosition.value.isInRangeOf(nearby.position, DEFAULT_BATTLE_RANGE)
-                    }
-            }
-            if (lobby != null) {
-                lobbyJoinJob = coroutineScope.launch {
-                    firestoreRepository.joinBattle(currentGame.gameID, lobby.battleID, playerID)
-                }
-            }
+        // Joining a battle is the player's choice, so it is offered with the battle button.
+        val lobbies = if (canBattle) currentBattles.filter { battle ->
+            battle.multiplayer && battle.state == BattleState.StandBy &&
+                battle.countdownEndsAt?.let { firestoreRepository.battleTimeMillis() >= it } != true
+        } else emptyList()
+        val lobbyPlayer = players.firstOrNull { nearby ->
+            lobbies.any { lobby -> lobby.players.any { it.id == nearby.id } } &&
+                nearby.position.isInBattleableGameZone() &&
+                _livePosition.value.isInRangeOf(nearby.position, DEFAULT_BATTLE_RANGE)
         }
+        val lobby = lobbies.firstOrNull { lobby -> lobby.players.any { it.id == lobbyPlayer?.id } }
         val opponent = if (canBattle) players.firstOrNull { candidate ->
             candidate.id.isNotBlank() && candidate.id != playerID && candidate.id in opponents &&
                 candidate.id !in busyPlayers && candidate.position.isInBattleableGameZone() &&
                 _livePosition.value.isInRangeOf(candidate.position, DEFAULT_BATTLE_RANGE)
         } else null
+        joinableBattleID = lobby?.battleID ?: EMPTY
+        _canJoinBattle.value = lobbyPlayer != null
         _battleID.value = opponent?.id ?: EMPTY
-        _showBattleButton.value = opponent?.username ?: EMPTY
+        _showBattleButton.value = (lobbyPlayer ?: opponent)?.username ?: EMPTY
     }
 
     private suspend fun connectPlayer() = coroutineScope.launch {
@@ -869,6 +955,9 @@ class GameEngine @Inject constructor(
 
     companion object {
 
+        private val statesBeforeTheEnd = setOf(
+            ProgressState.Created, ProgressState.SettingGame, ProgressState.SettingFlags, ProgressState.Started
+        )
         private const val GAME_BOUNDARIES_GEOFENCE_ID = "GameBoundariesGeofence"
         private const val SAFEHOUSE_GEOFENCE_ID = "SafehouseGeofence"
         const val GREEN_FLAG_GEOFENCE_ID = "GreenFlagGeofence"

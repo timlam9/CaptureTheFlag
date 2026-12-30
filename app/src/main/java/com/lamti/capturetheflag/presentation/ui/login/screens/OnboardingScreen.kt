@@ -8,12 +8,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -27,18 +35,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.google.accompanist.pager.HorizontalPager
-import com.google.accompanist.pager.HorizontalPagerIndicator
-import com.google.accompanist.pager.rememberPagerState
 import com.lamti.capturetheflag.R
 import com.lamti.capturetheflag.presentation.ui.components.composables.common.DefaultButton
+import com.lamti.capturetheflag.presentation.ui.components.composables.common.MaxContentWidth
 import com.lamti.capturetheflag.presentation.ui.components.composables.common.PermissionsCard
 import com.lamti.capturetheflag.presentation.ui.style.Blue
 import com.lamti.capturetheflag.presentation.ui.style.Green
 import com.lamti.capturetheflag.presentation.ui.style.Red
 import com.lamti.capturetheflag.presentation.ui.style.White
 import com.lamti.capturetheflag.presentation.ui.style.WhiteOpacity
+import kotlin.math.roundToInt
 
 data class Page(
     val color: Color,
@@ -82,7 +90,7 @@ fun OnboardingScreen(
             image = R.drawable.green_battle_image
         ),
     )
-    val pagerState = rememberPagerState()
+    val pagerState = rememberPagerState(pageCount = { pages.size })
     val imagePadding = animateFloatAsState(if (pagerState.currentPage == 3) 100f else 0f)
     val indicatorOffset = animateFloatAsState(if (pagerState.currentPage == 2) 70f else 0f)
 
@@ -92,7 +100,6 @@ fun OnboardingScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         HorizontalPager(
-            count = pages.size,
             modifier = Modifier.fillMaxSize(),
             state = pagerState,
             verticalAlignment = Alignment.Top
@@ -107,14 +114,13 @@ fun OnboardingScreen(
                     onOkClicked = onPermissionsOkClicked
                 )
         }
-        HorizontalPagerIndicator(
+        PagerIndicator(
             modifier = Modifier
                 .align(Alignment.Center)
                 .offset(y = indicatorOffset.value.dp),
             activeColor = White,
             inactiveColor = WhiteOpacity,
-            pagerState = pagerState,
-            pageCount = pages.size
+            pagerState = pagerState
         )
         AnimatedVisibility(
             modifier = Modifier
@@ -124,6 +130,8 @@ fun OnboardingScreen(
         ) {
             DefaultButton(
                 modifier = Modifier
+                    .wrapContentWidth()
+                    .widthIn(max = MaxContentWidth)
                     .fillMaxWidth()
                     .padding(20.dp),
                 text = stringResource(id = R.string.start),
@@ -133,6 +141,33 @@ fun OnboardingScreen(
                 onclick = onStartButtonClicked
             )
         }
+    }
+}
+
+/** A dot for each page and, over them, the active one that follows the swipe. */
+@Composable
+private fun PagerIndicator(
+    pagerState: PagerState,
+    activeColor: Color,
+    inactiveColor: Color,
+    modifier: Modifier = Modifier,
+    dotSize: Dp = 8.dp
+) {
+    Box(modifier = modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(dotSize)) {
+            repeat(pagerState.pageCount) {
+                Box(modifier = Modifier.size(dotSize).background(inactiveColor, CircleShape))
+            }
+        }
+        Box(
+            modifier = Modifier
+                .offset {
+                    val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    IntOffset(x = (position * (dotSize * 2).toPx()).roundToInt(), y = 0)
+                }
+                .size(dotSize)
+                .background(activeColor, CircleShape)
+        )
     }
 }
 
@@ -207,6 +242,7 @@ fun PermissionPagerScreen(
             contentDescription = "Pager Image"
         )
         PermissionsCard(
+            modifier = Modifier.widthIn(max = MaxContentWidth),
             title = page.subtitle!!,
             description = page.description,
             hasPermissions = hasPermissions,

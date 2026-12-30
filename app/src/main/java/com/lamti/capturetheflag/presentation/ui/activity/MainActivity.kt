@@ -10,10 +10,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
 import android.view.WindowManager
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -70,6 +74,10 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var notificationHelper: NotificationHelper
 
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        Timber.d("[$LOGGER_TAG] Notifications are allowed: $granted")
+    }
+
     var geofenceIdFLow = MutableStateFlow(EMPTY)
 
     private var broadcastReceiver: GeofenceBroadcastReceiver = object : GeofenceBroadcastReceiver() {
@@ -113,10 +121,33 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        keepContentOutOfDisplayCutout()
 
         if (viewModel.isUserLoggedIn) {
             startGameListeners()
         }
+    }
+
+    /** The app is full screen and edge-to-edge, so its content would otherwise go under the camera. */
+    private fun keepContentOutOfDisplayCutout() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            view.updatePadding(left = cutout.left, top = cutout.top, right = cutout.right, bottom = cutout.bottom)
+            insets
+        }
+    }
+
+    /**
+     * The game's alerts need it since Android 13. It is asked once, and only when the GPS is on, so
+     * that it doesn't meet the location request: Android shows one request at a time.
+     */
+    private fun requestNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSinglePermission(Manifest.permission.POST_NOTIFICATIONS)) return
+        if (myAppPreferences[NOTIFICATIONS_ASKED_KEY, false]) return
+
+        myAppPreferences[NOTIFICATIONS_ASKED_KEY] = true
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun startGameListeners() {
@@ -147,8 +178,10 @@ class MainActivity : AppCompatActivity() {
                     if (!it) {
                         supportFragmentManager.navigateToScreen(FragmentScreen.NoGps)
                         requestLocationPermissions()
-                    } else
+                    } else {
                         collectScreenFlow()
+                        requestNotificationPermissionOnce()
+                    }
                 }
             }
         }
@@ -159,7 +192,12 @@ class MainActivity : AppCompatActivity() {
         Timber.d("[$LOGGER_TAG] Start location service for user: ${viewModel.player.value.userID}")
         if (!isMyServiceRunning(LocationServiceImpl::class.java)) {
             sendCommandToForegroundService(LocationServiceCommand.Start)
-            registerReceiver(broadcastReceiver, IntentFilter(GEOFENCE_BROADCAST_RECEIVER_FILTER))
+            ContextCompat.registerReceiver(
+                this,
+                broadcastReceiver,
+                IntentFilter(GEOFENCE_BROADCAST_RECEIVER_FILTER),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
         }
     }
 
@@ -208,7 +246,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } else {
-                Timber.d("[$LOGGER_TAG] Permission denied: ${grantResults[0]}")
+                Timber.d("[$LOGGER_TAG] Permission denied: ${grantResults.firstOrNull()}")
             }
         }
     }
@@ -216,6 +254,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
 
         private const val PERMISSION_REQUEST_CODE = 200
+        private const val NOTIFICATIONS_ASKED_KEY = "notifications_asked"
     }
 
     private fun showWhenLockedAndTurnScreenOn() {
@@ -242,12 +281,8 @@ class MainActivity : AppCompatActivity() {
         FullScreenHelper.setFullScreenOnWindowFocusChanged(this, hasFocus)
     }
 
-    override fun onBackPressed() {
-        when (viewModel.currentScreen.value) {
-            FragmentScreen.Map -> super.onBackPressed()
-            FragmentScreen.Ar -> viewModel.onArBackPressed()
-            FragmentScreen.NoGps -> super.onBackPressed()
-        }
+    fun onArBackPressed() {
+        viewModel.onArBackPressed()
     }
 
     fun onSettingFlagsClicked() {

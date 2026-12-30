@@ -12,6 +12,7 @@ fun ActionButtons(
     lost: Boolean,
     team: Team,
     showBattleButton: String,
+    canJoinBattle: Boolean,
     showArFlagButton: Boolean,
     onArScannerButtonClicked: () -> Unit,
     onBattleButtonClicked: () -> Unit
@@ -28,6 +29,7 @@ fun ActionButtons(
             BattleButton(
                 modifier = buttonModifier,
                 opponentName = showBattleButton,
+                canJoinBattle = canJoinBattle,
                 team = team,
                 onBattleButtonClicked = onBattleButtonClicked
             )

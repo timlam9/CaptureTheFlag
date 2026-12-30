@@ -2,6 +2,7 @@ package com.lamti.capturetheflag.data.firestore
 
 import com.google.android.gms.maps.model.LatLng
 import com.lamti.capturetheflag.data.authentication.AuthenticationRepository
+import com.lamti.capturetheflag.data.battle.BattleServer
 import com.lamti.capturetheflag.domain.FirestoreRepository
 import com.lamti.capturetheflag.domain.game.Battle
 import com.lamti.capturetheflag.domain.game.BattleMiniGame
@@ -19,7 +20,8 @@ class FirestoreRepositoryImpl @Inject constructor(
     private val authenticationRepository: AuthenticationRepository,
     private val databaseRepository: FirebaseDatabaseRepository,
     private val playersRepository: PlayersRepository,
-    private val gamesRepository: GamesRepository
+    private val gamesRepository: GamesRepository,
+    private val battleServer: BattleServer
 ) : FirestoreRepository {
 
     // Authentication
@@ -59,6 +61,8 @@ class FirestoreRepositoryImpl @Inject constructor(
     // Games
     override fun battleTimeMillis(): Long = gamesRepository.battleTimeMillis()
 
+    override suspend fun wakeUpBattleServer(): Boolean = battleServer.wakeUp()
+
     override fun observeGame(gameID: String): Flow<Game> = gamesRepository.observeGame(gameID)
 
     override suspend fun getGame(id: String): Game? = gamesRepository.getGame(id)
@@ -67,22 +71,33 @@ class FirestoreRepositoryImpl @Inject constructor(
         gamesRepository.updateGame(gameID, transform)
 
     override suspend fun updateBattles(gameID: String, battle: Battle): Boolean =
-        gamesRepository.updateBattles(gameID, battle)
+        battle.players.firstOrNull { it.id != userID }
+            ?.let { battleServer.act(gameID, "battles", mapOf("opponentID" to it.id)) }
+            ?: gamesRepository.updateBattles(gameID, battle)
 
     override suspend fun joinBattle(gameID: String, battleID: String, playerID: String): Boolean =
-        gamesRepository.joinBattle(gameID, battleID, playerID)
+        battleServer.act(gameID, "battles/$battleID/join")
+            ?: gamesRepository.joinBattle(gameID, battleID, playerID)
 
     override suspend fun startBattle(gameID: String, battleID: String, playerID: String): Boolean =
-        gamesRepository.startBattle(gameID, battleID, playerID)
+        battleServer.act(gameID, "battles/$battleID/tick")
+            ?: gamesRepository.startBattle(gameID, battleID, playerID)
+
+    override suspend fun expireBattle(gameID: String, battleID: String): Boolean =
+        battleServer.act(gameID, "battles/$battleID/tick")
+            ?: gamesRepository.expireBattle(gameID, battleID)
 
     override suspend fun updateReadyToBattle(gameID: String, battleID: String, playerID: String): Boolean =
-        gamesRepository.updateReadyToBattle(gameID, battleID, playerID)
+        battleServer.act(gameID, "battles/$battleID/ready")
+            ?: gamesRepository.updateReadyToBattle(gameID, battleID, playerID)
 
     override suspend fun finishBattle(gameID: String, battleID: String, playerID: String, winnerName: String): Boolean =
-        gamesRepository.finishBattle(gameID, battleID, playerID, winnerName)
+        battleServer.act(gameID, "battles/$battleID/win")
+            ?: gamesRepository.finishBattle(gameID, battleID, playerID, winnerName)
 
     override suspend fun acknowledgeBattle(gameID: String, battleID: String, playerID: String, playerName: String): Boolean =
-        gamesRepository.acknowledgeBattle(gameID, battleID, playerID, playerName)
+        battleServer.act(gameID, "battles/$battleID/acknowledge")
+            ?: gamesRepository.acknowledgeBattle(gameID, battleID, playerID, playerName)
 
     override suspend fun createGame(
         id: String,
@@ -101,8 +116,8 @@ class FirestoreRepositoryImpl @Inject constructor(
     // Firebase Database
     override fun observePlayersPosition(gameID: String) = databaseRepository.observePlayersPosition(gameID)
 
-    override suspend fun uploadGamePlayer(position: LatLng) {
-        val currentPlayer = getPlayer() ?: return
+    override suspend fun uploadGamePlayer(player: Player, position: LatLng) {
+        val currentPlayer = player.takeIf { it.userID.isNotBlank() && it.userID == userID } ?: return
         if (currentPlayer.status != Player.Status.Playing) return
         val gameDetails = currentPlayer.gameDetails ?: return
 
@@ -118,12 +133,13 @@ class FirestoreRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteGamePlayer(gameID: String, playerID: String): Boolean =
-        databaseRepository.deleteGamePlayer(gameID, userID)
+        databaseRepository.deleteGamePlayer(gameID, playerID)
 
     override suspend fun deleteGame(gameID: String): Boolean = gamesRepository.deleteGame(gameID)
 
     override suspend fun leaveGame(gameID: String, playerID: String): Boolean =
-        gamesRepository.leaveGame(gameID, playerID)
+        battleServer.act(gameID, "leave")
+            ?: gamesRepository.leaveGame(gameID, playerID)
 
     override suspend fun deleteFirebaseGame(gameID: String): Boolean = databaseRepository.deleteGame(gameID)
 }

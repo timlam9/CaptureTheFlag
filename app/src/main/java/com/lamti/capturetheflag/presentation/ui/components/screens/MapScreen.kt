@@ -44,6 +44,7 @@ fun MapScreen(
     isSafehouseDraggable: Boolean,
     otherPlayers: List<GamePlayer>,
     showBattleButton: String,
+    canJoinBattle: Boolean,
     showArFlagButton: Boolean,
     lost: Boolean,
     greenPlayersCount: Int,
@@ -124,6 +125,7 @@ fun MapScreen(
             lost = lost,
             team = gameDetails.team,
             showBattleButton = showBattleButton,
+            canJoinBattle = canJoinBattle,
             showArFlagButton = showArFlagButton,
             onArScannerButtonClicked = onArScannerButtonClicked,
             onBattleButtonClicked = onBattleButtonClicked

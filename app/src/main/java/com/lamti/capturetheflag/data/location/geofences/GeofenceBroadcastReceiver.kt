@@ -111,14 +111,14 @@ open class GeofenceBroadcastReceiver : HiltBroadcastReceiver() {
     }
 
     private fun sendEnterGeofenceIntent(geofenceID: String, context: Context) {
-        Intent(GEOFENCE_BROADCAST_RECEIVER_FILTER).run {
+        Intent(GEOFENCE_BROADCAST_RECEIVER_FILTER).setPackage(context.packageName).run {
             putExtra(GEOFENCE_KEY, geofenceID)
             context.sendBroadcast(this)
         }
     }
 
     private fun sendExitGeofenceIntent(context: Context) {
-        Intent(GEOFENCE_BROADCAST_RECEIVER_FILTER).run {
+        Intent(GEOFENCE_BROADCAST_RECEIVER_FILTER).setPackage(context.packageName).run {
             putExtra(GEOFENCE_KEY, EMPTY)
             context.sendBroadcast(this)
         }

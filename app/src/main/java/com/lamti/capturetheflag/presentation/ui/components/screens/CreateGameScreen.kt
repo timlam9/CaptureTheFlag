@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -41,7 +42,6 @@ import com.lamti.capturetheflag.presentation.ui.components.composables.common.In
 import com.lamti.capturetheflag.presentation.ui.style.Blue
 import com.lamti.capturetheflag.presentation.ui.style.White
 import com.lamti.capturetheflag.utils.EMPTY
-import dev.chrisbanes.snapper.rememberSnapperFlingBehavior
 
 @Composable
 fun CreateGameScreen(onCreateGameClicked: (String, BattleMiniGame) -> Unit) {
@@ -109,7 +109,7 @@ private fun MiniGamesList(modifier: Modifier = Modifier, onItemClicked: (BattleM
     var selectedIndex by remember { mutableStateOf(0) }
     val list = remember { BattleMiniGame.values().map { MiniGame(it, it.ordinal) }.toMutableList() }
 
-    LazyRow(modifier = modifier, flingBehavior = rememberSnapperFlingBehavior(lazyListState)) {
+    LazyRow(modifier = modifier, state = lazyListState, flingBehavior = rememberSnapFlingBehavior(lazyListState)) {
         items(list) {
             MiniGameItem(miniGame = it, selectedIndex = selectedIndex, onItemClicked = { miniGame ->
                 selectedIndex = if (selectedIndex != miniGame.id) miniGame.id else -1

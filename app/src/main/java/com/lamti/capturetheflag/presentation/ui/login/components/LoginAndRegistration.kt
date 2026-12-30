@@ -5,6 +5,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.lamti.capturetheflag.presentation.ui.components.composables.common.PortraitWidth
 import com.lamti.capturetheflag.presentation.ui.login.screens.IntroScreen
 import com.lamti.capturetheflag.presentation.ui.login.screens.LoginScreen
 import com.lamti.capturetheflag.presentation.ui.login.screens.OnboardingScreen
@@ -41,30 +42,36 @@ fun LoginAndRegistration(
             composable(
                 route = "intro_screen",
                 content = {
-                    IntroScreen(
-                        onSignInClicked = { navController.navigateToScreen("login_screen") },
-                        onRegisterClicked = { navController.navigateToScreen("register_screen") }
-                    )
+                    PortraitWidth {
+                        IntroScreen(
+                            onSignInClicked = { navController.navigateToScreen("login_screen") },
+                            onRegisterClicked = { navController.navigateToScreen("register_screen") }
+                        )
+                    }
                 }
             )
             composable(
                 route = "login_screen",
                 content = {
-                    LoginScreen(
-                        isLoading = isLoading,
-                        onLogoClicked = onLogoClicked,
-                        onSignInClicked = onLoginClicked
-                    )
+                    PortraitWidth {
+                        LoginScreen(
+                            isLoading = isLoading,
+                            onLogoClicked = onLogoClicked,
+                            onSignInClicked = onLoginClicked
+                        )
+                    }
                 }
             )
             composable(
                 route = "register_screen",
                 content = {
-                    RegisterScreen(
-                        isLoading = isLoading,
-                        onLogoClicked = onLogoClicked,
-                        onSignUpClicked = onRegisterClicked
-                    )
+                    PortraitWidth {
+                        RegisterScreen(
+                            isLoading = isLoading,
+                            onLogoClicked = onLogoClicked,
+                            onSignUpClicked = onRegisterClicked
+                        )
+                    }
                 }
             )
         }

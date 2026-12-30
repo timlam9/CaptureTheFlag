@@ -40,7 +40,6 @@ import com.lamti.capturetheflag.presentation.ui.playSound
 import com.lamti.capturetheflag.presentation.ui.style.Red
 import com.lamti.capturetheflag.utils.EMPTY
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 private val punchSound: Uri = Uri.parse("android.resource://com.lamti.capturetheflag/" + R.raw.punch)
 
@@ -53,6 +52,7 @@ fun BattleGameScreen(
     battleStarted: Boolean = false,
     countdownSeconds: Int? = null,
     playerCount: Int = 2,
+    expirySeconds: Int? = null,
     multiplayer: Boolean = false,
     onReadyClicked: () -> Unit,
     onWinnerFound: ((Boolean) -> Unit) -> Unit,
@@ -64,6 +64,7 @@ fun BattleGameScreen(
         battleStarted = battleStarted && winner == EMPTY,
         countdownSeconds = countdownSeconds,
         playerCount = playerCount,
+        expirySeconds = expirySeconds,
         multiplayer = multiplayer,
         onReadyClicked = onReadyClicked,
         onWinnerFound = onWinnerFound
@@ -81,6 +82,7 @@ fun TapTheFlag(
     battleStarted: Boolean,
     countdownSeconds: Int? = null,
     playerCount: Int = 2,
+    expirySeconds: Int? = null,
     multiplayer: Boolean = false,
     onReadyClicked: () -> Unit,
     onWinnerFound: ((Boolean) -> Unit) -> Unit
@@ -174,6 +176,10 @@ fun TapTheFlag(
                     Text(stringResource(R.string.battle_waiting_opponent))
                 }
             }
+            // A running countdown starts the battle, so only a waiting or a started one can be cancelled.
+            if (expirySeconds != null && countdownSeconds == null) {
+                Text(stringResource(R.string.battle_expires, expirySeconds), modifier = Modifier.padding(vertical = 8.dp))
+            }
             AnimatedVisibility(visible = !isPlayerReady && !battleStarted) {
                 DefaultButton(text = "Ready") {
                     onReadyClicked()
@@ -183,10 +189,16 @@ fun TapTheFlag(
     }
 }
 
+private const val FLAG_SIZE = 32
+private const val SIDE_SPACE = 16
+private const val TOP_SPACE = 72
+private const val BOTTOM_SPACE = 72
+
+/** A place where the whole flag is on the screen, and clear of the texts. */
 private fun getRandomOffset(screenWidth: Float, screenHeight: Float): Offset {
-    val randomX: Float = (0..screenWidth.roundToInt()).random().toFloat()
-    val randomY: Float = (0..screenHeight.roundToInt()).random().toFloat()
-    return Offset(randomX, randomY)
+    val maxX = (screenWidth - FLAG_SIZE - SIDE_SPACE).toInt().coerceAtLeast(SIDE_SPACE)
+    val maxY = (screenHeight - FLAG_SIZE - BOTTOM_SPACE).toInt().coerceAtLeast(TOP_SPACE)
+    return Offset((SIDE_SPACE..maxX).random().toFloat(), (TOP_SPACE..maxY).random().toFloat())
 }
 
 @Composable

@@ -12,6 +12,7 @@ import com.lamti.capturetheflag.domain.FirestoreRepository
 import com.lamti.capturetheflag.domain.game.Game
 import com.lamti.capturetheflag.domain.game.Game.Companion.initialGame
 import com.lamti.capturetheflag.domain.game.GamePlayer
+import com.lamti.capturetheflag.domain.game.ProgressState
 import com.lamti.capturetheflag.domain.player.Player
 import com.lamti.capturetheflag.domain.player.Team
 import com.lamti.capturetheflag.presentation.ui.DEFAULT_BATTLE_RANGE
@@ -32,6 +33,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @AndroidEntryPoint
 class LocationServiceImpl @Inject constructor() : LifecycleService() {
@@ -43,6 +48,7 @@ class LocationServiceImpl @Inject constructor() : LifecycleService() {
     private var isServiceRunning = false
     private var locationUpdates: Job? = null
     private var observePlayerJob: Job? = null
+    private var notificationsJob: Job? = null
 
     private val _livePosition: MutableStateFlow<LatLng> = MutableStateFlow(emptyPosition())
     private val _game: MutableStateFlow<Game> = MutableStateFlow(initialGame())
@@ -82,6 +88,7 @@ class LocationServiceImpl @Inject constructor() : LifecycleService() {
                     isServiceRunning = false
                     locationUpdates?.cancel()
                     observePlayerJob?.cancel()
+                    notificationsJob?.cancel()
                     stopSelf()
 
                     return START_NOT_STICKY
@@ -92,22 +99,23 @@ class LocationServiceImpl @Inject constructor() : LifecycleService() {
         return START_STICKY
     }
 
+    /** Follows the player, their current game and the positions in it, with one listener for each. */
     private fun observePlayer() {
+        observePlayerJob?.cancel()
         observePlayerJob = lifecycleScope.launch {
-            firestoreRepository.observePlayer().onEach { player ->
-                _player.update { player }
-                player.run {
-                    if (gameDetails?.gameID?.isNotEmpty() == true) {
-                        _game.update { firestoreRepository.getGame(gameDetails.gameID) ?: initialGame() }
-                        observeOtherPlayers(
-                            playerID = userID,
-                            gameID = gameDetails.gameID,
-                            playerTeam = gameDetails.team
-                        )
+            firestoreRepository.observePlayer()
+                .onEach { _player.value = it }
+                .map { it.gameDetails?.gameID.orEmpty() }
+                .distinctUntilChanged()
+                .collectLatest { gameID ->
+                    _game.value = initialGame()
+                    _showBattleNotification.value = EMPTY
+                    if (gameID.isEmpty()) return@collectLatest
+                    coroutineScope {
+                        launch { firestoreRepository.observeGame(gameID).collect { _game.value = it } }
+                        launch { firestoreRepository.observePlayersPosition(gameID).collect(::foundOpponentToBattle) }
                     }
                 }
-            }.flowOn(Dispatchers.IO)
-                .launchIn(lifecycleScope)
         }
     }
 
@@ -130,49 +138,44 @@ class LocationServiceImpl @Inject constructor() : LifecycleService() {
     }
 
     private fun startLocationUpdates() {
+        locationUpdates?.cancel()
         locationUpdates = locationRepository.locationFlow()
             .onEach { location ->
                 _livePosition.update { location.toLatLng() }
-                firestoreRepository.uploadGamePlayer(location.toLatLng())
+                firestoreRepository.uploadGamePlayer(_player.value, location.toLatLng())
             }
             .flowOn(Dispatchers.IO)
             .launchIn(lifecycleScope)
     }
 
-    private fun observeOtherPlayers(playerID: String, gameID: String, playerTeam: Team) =
-        lifecycleScope.launch {
-            firestoreRepository.observePlayersPosition(gameID)
-                .onEach { players -> foundOpponentToBattle(players, playerID, playerTeam) }
-                .flowOn(Dispatchers.IO)
-                .launchIn(lifecycleScope)
-        }
+    private fun foundOpponentToBattle(players: List<GamePlayer>) {
+        val game = _game.value
+        val playerID = _player.value.userID
+        val playerTeam = _player.value.gameDetails?.team ?: Team.Unknown
+        val battlingPlayers = game.battles.flatMap { it.players }.map { it.id }
+        val lostPlayers = (game.redPlayers + game.greenPlayers).filter { it.hasLost }.map { it.id }
+        val unavailablePlayers = (battlingPlayers + lostPlayers).toSet()
+        val canBattle = !isAppInForeground() &&
+            game.gameState.state == ProgressState.Started &&
+            playerID !in unavailablePlayers &&
+            _livePosition.value.isInBattleableGameZone()
 
-    private fun foundOpponentToBattle(
-        players: List<GamePlayer>,
-        playerID: String,
-        playerTeam: Team
-    ) {
-        var foundOpponent = false
-        for (player in players) {
-            if (!isAppInForeground() &&
-                !_game.value.battles.flatMap { it.players }.map { it.id }.contains(player.id) &&
+        val opponent = if (canBattle) players.firstOrNull { player ->
+            player.id != playerID &&
+                player.id !in unavailablePlayers &&
                 player.team != playerTeam &&
-                player.id != playerID &&
                 player.position.isInBattleableGameZone() &&
-                _livePosition.value.isInBattleableGameZone() &&
                 _livePosition.value.isInRangeOf(player.position, DEFAULT_BATTLE_RANGE)
-            ) {
-                _showBattleNotification.value = player.username
-                foundOpponent = true
-                break
-            }
-        }
-        if (!foundOpponent) {
-            _showBattleNotification.value = EMPTY
-        }
+        } else null
+        _showBattleNotification.value = opponent?.username ?: EMPTY
     }
 
-    private fun showNotificationListener() = _showBattleNotification.onEach {
+    private fun showNotificationListener() {
+        notificationsJob?.cancel()
+        notificationsJob = battleNotifications()
+    }
+
+    private fun battleNotifications(): Job = _showBattleNotification.onEach {
         if (it != EMPTY) notificationHelper.showEventNotification(
             title = "Opponent Found: $it",
             content = "Tap to battle him",

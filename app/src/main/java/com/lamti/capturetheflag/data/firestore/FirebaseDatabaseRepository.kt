@@ -14,6 +14,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
+import kotlinx.coroutines.flow.conflate
 
 class FirebaseDatabaseRepository @Inject constructor(
     private val database: FirebaseDatabase,
@@ -51,7 +52,7 @@ class FirebaseDatabaseRepository @Inject constructor(
         })
 
         awaitClose { reference.removeEventListener(subscription) }
-    }
+    }.conflate()
 
     suspend fun deleteGamePlayer(gameID: String, userID: String): Boolean = withContext(ioDispatcher) {
         try {

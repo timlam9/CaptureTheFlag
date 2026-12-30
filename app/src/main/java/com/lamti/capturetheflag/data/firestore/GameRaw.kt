@@ -98,7 +98,8 @@ data class BattleRaw(
     val players: List<BattlingPlayerRaw> = emptyList(),
     val winnerID: String = EMPTY,
     val multiplayer: Boolean = false,
-    val countdownEndsAt: Long? = null
+    val countdownEndsAt: Long? = null,
+    val expiresAt: Long? = null
 ) {
 
     fun toBattle() = Battle(
@@ -108,7 +109,8 @@ data class BattleRaw(
         players = players.map { it.toBattlingPlayer() },
         winnerID = winnerID,
         multiplayer = multiplayer,
-        countdownEndsAt = countdownEndsAt
+        countdownEndsAt = countdownEndsAt,
+        expiresAt = expiresAt
     )
 
     companion object {
@@ -120,7 +122,8 @@ data class BattleRaw(
             players = players.map { it.toRaw() },
             winnerID = winnerID,
             multiplayer = multiplayer,
-            countdownEndsAt = countdownEndsAt
+            countdownEndsAt = countdownEndsAt,
+            expiresAt = expiresAt
         )
     }
 }

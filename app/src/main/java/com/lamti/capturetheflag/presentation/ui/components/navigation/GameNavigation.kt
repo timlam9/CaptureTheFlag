@@ -18,6 +18,7 @@ import com.lamti.capturetheflag.domain.player.GameDetails
 import com.lamti.capturetheflag.domain.player.Player
 import com.lamti.capturetheflag.domain.player.Team
 import com.lamti.capturetheflag.presentation.ui.DatastoreHelper
+import com.lamti.capturetheflag.presentation.ui.components.composables.common.PortraitWidth
 import com.lamti.capturetheflag.presentation.ui.components.screens.BattleGameScreen
 import com.lamti.capturetheflag.presentation.ui.components.screens.BattleWonScreen
 import com.lamti.capturetheflag.presentation.ui.components.screens.ChooseTeamScreen
@@ -67,6 +68,8 @@ fun GameNavigation(
     val battleState by viewModel.battleState.collectAsState()
     val battleCountdownSeconds by viewModel.battleCountdownSeconds.collectAsState()
     val battlePlayerCount by viewModel.battlePlayerCount.collectAsState()
+    val battleExpirySeconds by viewModel.battleExpirySeconds.collectAsState()
+    val canJoinBattle by viewModel.canJoinBattle.collectAsState()
     val multiplayerBattle = viewModel.game.value.battles.firstOrNull { battle ->
         battle.players.any { it.id == player.userID }
     }?.multiplayer == true
@@ -99,30 +102,36 @@ fun GameNavigation(
         startDestination = initialScreen.route,
     ) {
         composable(route = Screen.Menu.route) {
-            MenuScreen(
-                onLogoutClicked = {
-                    viewModel.logout()
-                    onLogoutClicked()
-                },
-                onNewGameClicked = { navController.navigate(Screen.CreateGame.route) },
-                onJoinGameClicked = { navController.navigate(Screen.JoinGame.route) }
-            )
+            PortraitWidth {
+                MenuScreen(
+                    onLogoutClicked = {
+                        viewModel.logout()
+                        onLogoutClicked()
+                    },
+                    onNewGameClicked = { navController.navigate(Screen.CreateGame.route) },
+                    onJoinGameClicked = { navController.navigate(Screen.JoinGame.route) }
+                )
+            }
         }
         composable(route = Screen.CreateGame.route) {
-            CreateGameScreen { title, miniGame ->
-                viewModel.onCreateGameClicked(title, miniGame)
-                navController.navigate(Screen.StartingGame.route)
+            PortraitWidth {
+                CreateGameScreen { title, miniGame ->
+                    viewModel.onCreateGameClicked(title, miniGame)
+                    navController.navigate(Screen.StartingGame.route)
+                }
             }
         }
         composable(route = Screen.StartingGame.route) {
-            StartingGameScreen(
-                game = viewModel.game.value,
-                qrCodeImage = qrCodeImage?.asImageBitmap(),
-                onStartGameClicked = {
-                    viewModel.onStartGameClicked()
-                    navController.popNavigate(Screen.Map.route)
-                }
-            )
+            PortraitWidth {
+                StartingGameScreen(
+                    game = viewModel.game.value,
+                    qrCodeImage = qrCodeImage?.asImageBitmap(),
+                    onStartGameClicked = {
+                        viewModel.onStartGameClicked()
+                        navController.popNavigate(Screen.Map.route)
+                    }
+                )
+            }
         }
         composable(route = Screen.JoinGame.route) {
             JoinGameScreen { qrCode ->
@@ -137,12 +146,14 @@ fun GameNavigation(
             }
         }
         composable(route = Screen.ChooseTeam.route) {
-            ChooseTeamScreen(
-                dataStore = dataStore,
-                onRedButtonClicked = { viewModel.onTeamButtonClicked(Team.Red) },
-                onGreenButtonClicked = { viewModel.onTeamButtonClicked(Team.Green) },
-                onOkButtonClicked = { viewModel.onTeamOkButtonClicked() }
-            )
+            PortraitWidth {
+                ChooseTeamScreen(
+                    dataStore = dataStore,
+                    onRedButtonClicked = { viewModel.onTeamButtonClicked(Team.Red) },
+                    onGreenButtonClicked = { viewModel.onTeamButtonClicked(Team.Green) },
+                    onOkButtonClicked = { viewModel.onTeamOkButtonClicked() }
+                )
+            }
         }
         composable(route = Screen.Map.route) {
             MapScreen(
@@ -158,6 +169,7 @@ fun GameNavigation(
                 isSafehouseDraggable = isSafehouseDraggable,
                 otherPlayers = otherPlayers,
                 showBattleButton = if (battleRequestInProgress) EMPTY else showBattleButton,
+                canJoinBattle = canJoinBattle,
                 showArFlagButton = showArFlagButton,
                 lost = player.status == Player.Status.Lost,
                 redPlayersCount = viewModel.game.value.redPlayers.filterNot { it.hasLost }.size,
@@ -194,6 +206,7 @@ fun GameNavigation(
                 battleStarted = battleState == BattleState.Started,
                 countdownSeconds = battleCountdownSeconds,
                 playerCount = battlePlayerCount,
+                expirySeconds = battleExpirySeconds,
                 multiplayer = multiplayerBattle,
                 onReadyClicked = { viewModel.readyToBattle(onBattleActionResult) },
                 onWinnerFound = { onResult ->
@@ -211,35 +224,44 @@ fun GameNavigation(
             )
         }
         composable(route = Screen.BattleWon.route) {
+            val hasLost = with(viewModel.game.value) { redPlayers + greenPlayers }
+                .any { it.id == player.userID && it.hasLost }
             val isWinner = when {
+                // The winner's teammates have won too.
+                multiplayerBattle && battleWinnerID.isNotBlank() -> !hasLost
                 battleWinnerID.isNotBlank() -> battleWinnerID == player.userID
                 battleWinner.isNotBlank() -> battleWinner == player.details.username
                 else -> null
             }
-            val winnerDisplay = if (viewModel.game.value.battleMiniGame == BattleMiniGame.None &&
+            val winnerDisplay = if (!multiplayerBattle && viewModel.game.value.battleMiniGame == BattleMiniGame.None &&
                 battleWinnerID.isNotBlank()
             ) {
                 if (isWinner == true) player.details.username else
                     battleWinner.ifBlank { context.getString(R.string.battle_opponent) }
             } else battleWinner
-            BattleWonScreen(
-                team = player.gameDetails?.team ?: Team.Unknown,
-                winner = winnerDisplay,
-                playerName = player.details.username,
-                enterBattleScreen = enterBattleScreen,
-                onEnterBattleScreen = { navController.popNavigate(Screen.Map.route) },
-                isWinner = isWinner
-            ) { viewModel.onLostBattleButtonClicked(onBattleActionResult) }
+            PortraitWidth {
+                BattleWonScreen(
+                    team = player.gameDetails?.team ?: Team.Unknown,
+                    winner = winnerDisplay,
+                    playerName = player.details.username,
+                    enterBattleScreen = enterBattleScreen,
+                    onEnterBattleScreen = { navController.popNavigate(Screen.Map.route) },
+                    isWinner = isWinner,
+                    expirySeconds = battleExpirySeconds
+                ) { viewModel.onLostBattleButtonClicked(onBattleActionResult) }
+            }
         }
         composable(route = Screen.GameOver.route) {
-            GameOverScreen(
-                winners = viewModel.game.value.gameState.winners,
-                onOkButtonClicked = {
-                    viewModel.onGameOverOkClicked {
-                        if (it) navController.popNavigate(Screen.Menu.route)
+            PortraitWidth {
+                GameOverScreen(
+                    winners = viewModel.game.value.gameState.winners,
+                    onOkButtonClicked = {
+                        viewModel.onGameOverOkClicked {
+                            if (it) navController.popNavigate(Screen.Menu.route)
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
 }

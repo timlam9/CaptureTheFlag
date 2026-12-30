@@ -21,6 +21,7 @@ fun BattleButton(
     modifier: Modifier = Modifier,
     team: Team,
     opponentName: String,
+    canJoinBattle: Boolean,
     onBattleButtonClicked: () -> Unit
 ) {
     if (opponentName != EMPTY) {
@@ -34,7 +35,7 @@ fun BattleButton(
         PulseAnimation(color = teamColor)
         DefaultButton(
             modifier = modifier.padding(bottom = 64.dp),
-            text = "${stringResource(id = R.string.battle)}: $opponentName",
+            text = "${stringResource(id = if (canJoinBattle) R.string.join_battle else R.string.battle)}: $opponentName",
             color = teamColor,
             onclick = onBattleButtonClicked
         )

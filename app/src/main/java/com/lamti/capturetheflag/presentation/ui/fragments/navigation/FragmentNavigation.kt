@@ -31,7 +31,7 @@ fun FragmentManager.navigateToScreen(screen: FragmentScreen) {
     }
 }
 
-private fun FragmentManager.show(tag: String, show: Boolean = true, destroy: Boolean = false) = commit {
+private fun FragmentManager.show(tag: String, show: Boolean = true, destroy: Boolean = false): Unit = commit {
     if (findFragmentByTag(tag) == null && !show) return
     setReorderingAllowed(true)
 

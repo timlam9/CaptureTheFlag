@@ -12,7 +12,7 @@ import com.lamti.capturetheflag.data.firestore.GameRaw.Companion.toRaw
 import com.lamti.capturetheflag.domain.game.ActivePlayer
 import com.lamti.capturetheflag.domain.game.Battle
 import com.lamti.capturetheflag.domain.game.BattleMiniGame
-import com.lamti.capturetheflag.domain.game.BattleSynchronization
+import com.lamti.capturetheflag.domain.game.GameBattles
 import com.lamti.capturetheflag.domain.game.Game
 import com.lamti.capturetheflag.domain.game.GameState
 import com.lamti.capturetheflag.domain.game.GeofenceObject
@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.Date
 import javax.inject.Inject
+import kotlinx.coroutines.flow.conflate
 
 class GamesRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
@@ -39,6 +40,7 @@ class GamesRepository @Inject constructor(
     database: FirebaseDatabase
 ) {
     @Volatile private var serverTimeOffset = 0L
+    @Volatile private var isClockSynced = false
 
     init {
         // RTDB exposes Firebase's clock offset, shared by all battle deadlines.
@@ -50,7 +52,17 @@ class GamesRepository @Inject constructor(
                 Timber.w("Firebase clock offset unavailable: ${error.message}")
             }
         })
+        database.getReference(".info/connected").addValueEventListener(object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                if (snapshot.getValue(Boolean::class.java) == true) isClockSynced = true
+            }
+            override fun onCancelled(error: DatabaseError) = Unit
+        })
     }
+
+    /** A phone with a wrong clock must not start or cancel battles before it knows the offset. */
+    private suspend fun mutateBattleOnTime(gameID: String, transition: (Game) -> Game?): Boolean =
+        isClockSynced && mutateBattle(gameID, transition)
 
     fun battleTimeMillis(): Long = System.currentTimeMillis() + serverTimeOffset
 
@@ -71,7 +83,7 @@ class GamesRepository @Inject constructor(
         awaitClose {
             snapshotListener?.remove()
         }
-    }
+    }.conflate()
 
     suspend fun getGame(id: String): Game? = withContext(ioDispatcher) {
         try {
@@ -197,25 +209,28 @@ class GamesRepository @Inject constructor(
     }
 
     suspend fun updateBattles(gameID: String, battle: Battle): Boolean =
-        mutateBattle(gameID) { BattleSynchronization.add(it, battle, battleTimeMillis()) }
+        mutateBattleOnTime(gameID) { GameBattles.add(it, battle, battleTimeMillis()) }
 
     suspend fun joinBattle(gameID: String, battleID: String, playerID: String): Boolean =
-        mutateBattle(gameID) { BattleSynchronization.join(it, battleID, playerID, battleTimeMillis()) }
+        mutateBattleOnTime(gameID) { GameBattles.join(it, battleID, playerID, battleTimeMillis()) }
 
     suspend fun startBattle(gameID: String, battleID: String, playerID: String): Boolean =
-        mutateBattle(gameID) { BattleSynchronization.start(it, battleID, playerID, battleTimeMillis()) }
+        mutateBattleOnTime(gameID) { GameBattles.start(it, battleID, playerID, battleTimeMillis()) }
 
     suspend fun updateReadyToBattle(gameID: String, battleID: String, playerID: String): Boolean =
-        mutateBattle(gameID) { BattleSynchronization.ready(it, battleID, playerID, battleTimeMillis()) }
+        mutateBattleOnTime(gameID) { GameBattles.ready(it, battleID, playerID, battleTimeMillis()) }
 
     suspend fun finishBattle(gameID: String, battleID: String, playerID: String, winnerName: String): Boolean =
-        mutateBattle(gameID) { BattleSynchronization.finish(it, battleID, playerID, winnerName) }
+        mutateBattle(gameID) { GameBattles.finish(it, battleID, playerID, winnerName) }
 
     suspend fun acknowledgeBattle(gameID: String, battleID: String, playerID: String, playerName: String): Boolean =
-        mutateBattle(gameID) { BattleSynchronization.acknowledge(it, battleID, playerID, playerName) }
+        mutateBattle(gameID) { GameBattles.acknowledge(it, battleID, playerID, playerName) }
+
+    suspend fun expireBattle(gameID: String, battleID: String): Boolean =
+        mutateBattleOnTime(gameID) { GameBattles.expire(it, battleID, battleTimeMillis()) }
 
     suspend fun leaveGame(gameID: String, playerID: String): Boolean =
-        mutateBattle(gameID) { BattleSynchronization.leave(it, playerID) }
+        mutateBattle(gameID) { GameBattles.leave(it, playerID) }
 
     private suspend fun mutateBattle(gameID: String, transition: (Game) -> Game?): Boolean =
         withContext(ioDispatcher) {

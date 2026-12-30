@@ -44,26 +44,6 @@ data class Game(
     }
 }
 
-data class ActivePlayer(
-    val id: String,
-    val hasLost: Boolean
-)
-
-data class Battle(
-    val battleID: String,
-    val state: BattleState,
-    val winner: String,
-    val players: List<BattlingPlayer>,
-    val winnerID: String = EMPTY,
-    val multiplayer: Boolean = false,
-    val countdownEndsAt: Long? = null
-)
-
-data class BattlingPlayer(
-    val id: String,
-    val ready: Boolean
-)
-
 data class GameState(
     val safehouse: GeofenceObject,
     val greenFlag: GeofenceObject,

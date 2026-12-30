@@ -19,6 +19,7 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.material.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import com.google.android.gms.maps.MapsInitializer
 import com.google.ar.core.ArCoreApk
 import com.lamti.capturetheflag.R
 import com.lamti.capturetheflag.databinding.FragmentMapBinding
+import com.lamti.capturetheflag.domain.player.GameDetails
 import com.lamti.capturetheflag.presentation.ui.DatastoreHelper
 import com.lamti.capturetheflag.presentation.ui.activity.MainActivity
 import com.lamti.capturetheflag.presentation.ui.components.composables.common.ConfirmationDialog
@@ -139,7 +141,7 @@ class MapFragment : Fragment(R.layout.fragment_map) {
                                             Toast.LENGTH_SHORT
                                         ).show()
                                         viewModel.onArCorelessCaptured {
-                                            if (it) (requireActivity() as MainActivity).onBackPressed()
+                                            if (it) requireActivity().onBackPressedDispatcher.onBackPressed()
                                         }
                                     }
                                 },
@@ -177,6 +179,7 @@ class MapFragment : Fragment(R.layout.fragment_map) {
 
     @Composable
     private fun SheetContent(onQuitGameClicked: () -> Unit) {
+        val player by viewModel.player.collectAsState()
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -197,7 +200,8 @@ class MapFragment : Fragment(R.layout.fragment_map) {
                 Text(stringResource(R.string.multiplayer_battles))
                 Switch(
                     checked = viewModel.game.value.multiplayerBattles,
-                    enabled = viewModel.game.value.gameID.isNotBlank(),
+                    enabled = viewModel.game.value.gameID.isNotBlank() &&
+                        player.gameDetails?.rank == GameDetails.Rank.Captain,
                     onCheckedChange = { enabled ->
                         viewModel.setMultiplayerBattles(enabled) { accepted ->
                             if (!accepted) Toast.makeText(

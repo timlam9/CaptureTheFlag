@@ -8,7 +8,14 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.runtime.collectAsState
@@ -45,6 +52,7 @@ class LoginActivity : ComponentActivity() {
     @Inject lateinit var dataStore: DatastoreHelper
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
@@ -61,46 +69,48 @@ class LoginActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colors.background
                 ) {
-                    LoginAndRegistration(
-                        navController = navController,
-                        initialScreen = initialScreen,
-                        next = next,
-                        hasPermissions = hasPermissions,
-                        onOnboardingStartButtonClicked = {
-                            if (hasPermissions) {
-                                navController.popBackStack()
-                                navController.navigateToScreen("intro_screen")
-                                scope.launch { dataStore.saveInitialScreen("intro_screen") }
-                            } else
-                                showToast("Location permissions are required in order to continue.")
-                        },
-                        onPermissionsOkClicked = { if (hasPermissions) next++ else requestLocationPermissions() },
-                        isLoading = isLoading,
-                        onLogoClicked = { showToast("Not available yet") },
-                        onLoginClicked = { loginData ->
-                            scope.launch {
-                                dataStore.saveIsLoading(true)
-                                if (firestoreRepository.loginUser(loginData.email, loginData.password)) {
-                                    dataStore.saveIsLoading(false)
-                                    startActivity(Intent(this@LoginActivity, MainActivity::class.java))
-                                    finish()
-                                } else {
-                                    dataStore.saveIsLoading(false)
-                                    showToast("Email and password doesn't match")
+                    Box(modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+                        LoginAndRegistration(
+                            navController = navController,
+                            initialScreen = initialScreen,
+                            next = next,
+                            hasPermissions = hasPermissions,
+                            onOnboardingStartButtonClicked = {
+                                if (hasPermissions) {
+                                    navController.popBackStack()
+                                    navController.navigateToScreen("intro_screen")
+                                    scope.launch { dataStore.saveInitialScreen("intro_screen") }
+                                } else
+                                    showToast("Location permissions are required in order to continue.")
+                            },
+                            onPermissionsOkClicked = { if (hasPermissions) next++ else requestLocationPermissions() },
+                            isLoading = isLoading,
+                            onLogoClicked = { showToast("Not available yet") },
+                            onLoginClicked = { loginData ->
+                                scope.launch {
+                                    dataStore.saveIsLoading(true)
+                                    if (firestoreRepository.loginUser(loginData.email, loginData.password)) {
+                                        dataStore.saveIsLoading(false)
+                                        startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                                        finish()
+                                    } else {
+                                        dataStore.saveIsLoading(false)
+                                        showToast("Email and password doesn't match")
+                                    }
                                 }
                             }
-                        }
-                    ) { registerData ->
-                        with(registerData) {
-                            scope.launch {
-                                dataStore.saveIsLoading(true)
-                                if (firestoreRepository.registerUser(email, password, username)) {
-                                    dataStore.saveIsLoading(false)
-                                    startActivity(Intent(this@LoginActivity, MainActivity::class.java))
-                                    finish()
-                                } else {
-                                    dataStore.saveIsLoading(false)
-                                    showToast("Email and password doesn't match")
+                        ) { registerData ->
+                            with(registerData) {
+                                scope.launch {
+                                    dataStore.saveIsLoading(true)
+                                    if (firestoreRepository.registerUser(email, password, username)) {
+                                        dataStore.saveIsLoading(false)
+                                        startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                                        finish()
+                                    } else {
+                                        dataStore.saveIsLoading(false)
+                                        showToast("Email and password doesn't match")
+                                    }
                                 }
                             }
                         }
@@ -141,7 +151,7 @@ class LoginActivity : ComponentActivity() {
                     showToast("Location permissions are granted!")
                 }
             } else {
-                Timber.d("[$LOGGER_TAG] Permission denied: ${grantResults[0]}")
+                Timber.d("[$LOGGER_TAG] Permission denied: ${grantResults.firstOrNull()}")
             }
         }
     }

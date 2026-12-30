@@ -6,6 +6,7 @@ import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.activity.addCallback
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,11 @@ class ArFragment : Fragment(R.layout.fragment_ar), GLSurfaceView.Renderer {
         binding = FragmentArBinding.bind(view)
 
         setArMode()
+        // Added after the map's own back handling, which stays alive behind, so it goes first.
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) {
+            (requireActivity() as MainActivity).onArBackPressed()
+        }
+
         setupUI()
         setupHelpers()
         setupSurfaceView()
@@ -220,12 +226,12 @@ class ArFragment : Fragment(R.layout.fragment_ar), GLSurfaceView.Renderer {
                 onCancelClicked = { viewModel.onCancelButtonPressed() },
                 onOkClicked = {
                     viewModel.onOkButtonPressed {
-                        if (it) (requireActivity() as MainActivity).onBackPressed()
+                        if (it) (requireActivity() as MainActivity).onArBackPressed()
                     }
                 }
             ) {
                 viewModel.onCaptureClicked {
-                    if (it) (requireActivity() as MainActivity).onBackPressed()
+                    if (it) (requireActivity() as MainActivity).onArBackPressed()
                 }
             }
         }
