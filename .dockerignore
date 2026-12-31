@@ -1,7 +1,12 @@
 *
-!rules
+!gradlew
+!gradle
+!build.gradle.kts
+!settings.gradle.kts
+!gradle.properties
+!core
 !server
-server/build
-server/.gradle
-server/.kotlin
+**/build
+**/.gradle
+**/.kotlin
 **/*service-account*.json

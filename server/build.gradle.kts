@@ -1,34 +1,30 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
-    kotlin("plugin.serialization") version "2.4.21"
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
     application
 }
 
-repositories { mavenCentral() }
+kotlin { jvmToolchain(21) }
 
-kotlin {
-    jvmToolchain(21)
-    // The battle rules are shared with the app.
-    sourceSets.main { kotlin.srcDir("../rules/src") }
+application {
+    applicationName = "battle-server"
+    mainClass = "com.lamti.capturetheflag.server.MainKt"
 }
 
-application { mainClass = "com.lamti.capturetheflag.server.MainKt" }
-
-val ktor = "3.6.3"
-
 dependencies {
-    implementation("io.ktor:ktor-server-core:$ktor")
-    implementation("io.ktor:ktor-server-netty:$ktor")
-    implementation("io.ktor:ktor-server-auth:$ktor")
-    implementation("io.ktor:ktor-server-status-pages:$ktor")
-    implementation("io.ktor:ktor-server-content-negotiation:$ktor")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:$ktor")
-    implementation("com.google.firebase:firebase-admin:9.12.0")
-    implementation("ch.qos.logback:logback-classic:1.6.10")
+    implementation(projects.core)
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.netty)
+    implementation(libs.ktor.server.auth)
+    implementation(libs.ktor.server.status.pages)
+    implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.serialization.json)
+    implementation(libs.firebase.admin)
+    implementation(libs.logback)
 
-    testImplementation(kotlin("test"))
-    testImplementation("io.ktor:ktor-server-test-host:$ktor")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 tasks.test { useJUnitPlatform() }
