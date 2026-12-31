@@ -1,5 +1,7 @@
 package com.lamti.capturetheflag.domain
 
+import kotlinx.coroutines.NonCancellable
+import com.lamti.capturetheflag.domain.player.AccountDeletion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlin.uuid.Uuid
@@ -417,6 +419,22 @@ class GameEngine(
         _enterGameOverScreen.value = false
         _showArFlagButton.value = false
         _stayInSplashScreen.value = true
+    }
+
+    suspend fun deleteAccount(password: String): AccountDeletion {
+        firestoreRepository.confirmPassword(password)?.let { return it }
+        // Closing the app's screen must not leave half an account behind.
+        return withContext(NonCancellable) {
+            val gameID = _player.value.gameDetails?.gameID.orEmpty()
+            if (gameID.isNotBlank()) {
+                var hasLeft = false
+                removePlayer { hasLeft = it }
+                if (!hasLeft && getGame(gameID) != null) return@withContext AccountDeletion.Failed
+            }
+            if (!firestoreRepository.deleteAccount()) return@withContext AccountDeletion.Failed
+            logout()
+            AccountDeletion.Deleted
+        }
     }
 
     suspend fun createNewGameWithRedCaptain(title: String, miniGame: BattleMiniGame) = coroutineScope.launch {

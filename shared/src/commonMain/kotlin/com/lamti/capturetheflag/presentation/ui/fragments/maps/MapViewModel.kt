@@ -1,5 +1,8 @@
 package com.lamti.capturetheflag.presentation.ui.fragments.maps
 
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.lamti.capturetheflag.domain.player.AccountDeletion
 import com.lamti.capturetheflag.domain.FlagPlacer
 import com.lamti.capturetheflag.domain.emptyPosition
 import com.lamti.capturetheflag.domain.session.GeofenceEvents
@@ -94,6 +97,26 @@ class MapViewModel(
         gameJobs = emptyList()
         gameEngine.logout()
         onLoggedOut()
+    }
+
+    private val _isDeletingAccount = MutableStateFlow(false)
+    val isDeletingAccount: StateFlow<Boolean> = _isDeletingAccount.asStateFlow()
+
+    fun deleteAccount(password: String, onResult: (AccountDeletion) -> Unit) {
+        if (_isDeletingAccount.value) return
+        _isDeletingAccount.value = true
+        viewModelScope.launch {
+            try {
+                val result = gameEngine.deleteAccount(password)
+                if (result == AccountDeletion.Deleted) {
+                    gameJobs.forEach { it.cancel() }
+                    gameJobs = emptyList()
+                }
+                onResult(result)
+            } finally {
+                _isDeletingAccount.value = false
+            }
+        }
     }
 
     /** Opens the camera, or does without it on a phone that can't show the flags. */

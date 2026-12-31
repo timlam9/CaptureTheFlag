@@ -47,6 +47,17 @@ class FirestoreRepositoryImpl(
 
     override suspend fun logout() = authenticationRepository.logout()
 
+    override suspend fun confirmPassword(password: String) = authenticationRepository.confirmPassword(password)
+
+    override suspend fun deleteAccount(): Boolean {
+        // The profile goes first: without the login nobody may delete it.
+        val player = getPlayer()
+        if (!playersRepository.deletePlayer(userID)) return false
+        if (authenticationRepository.deleteUser()) return true
+        player?.let { playersRepository.updatePlayer(it) }
+        return false
+    }
+
     // Players
     override fun observePlayer(): Flow<Player> {
         Napier.d("[$LOGGER_TAG] Observe player: $userID")

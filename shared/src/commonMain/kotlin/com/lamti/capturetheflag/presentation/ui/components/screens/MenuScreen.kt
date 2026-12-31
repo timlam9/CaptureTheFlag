@@ -15,6 +15,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
+import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.runtime.Composable
@@ -33,7 +34,8 @@ import com.lamti.capturetheflag.presentation.ui.style.White
 fun MenuScreen(
     onLogoutClicked: () -> Unit,
     onNewGameClicked: () -> Unit,
-    onJoinGameClicked: () -> Unit
+    onJoinGameClicked: () -> Unit,
+    onDeleteAccountClicked: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -95,9 +97,15 @@ fun MenuScreen(
         }
         NewGameButton(
             modifier = Modifier
-                .padding(top = 16.dp, bottom = 16.dp)
+                .padding(top = 16.dp)
         ) {
             onNewGameClicked()
+        }
+        TextButton(onClick = onDeleteAccountClicked) {
+            Text(
+                text = stringResource(Res.string.delete_account),
+                style = MaterialTheme.typography.body2.copy(color = MaterialTheme.colors.error)
+            )
         }
     }
 }

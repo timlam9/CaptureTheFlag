@@ -86,7 +86,7 @@
     <string name="fight_battles">Fight battles</string>
     <string name="assemble_team">Assemble your team</string>
     <string name="onboarding1">Find and capture opponent’s team flag, bring it to the safehouse (the center of the game) and win the game!</string>
-    <string name="onboarding2">"Battle with opponent’s near you and eliminate them from the game. "</string>
+    <string name="onboarding2">Battle with opponent’s near you and eliminate them from the game.</string>
     <string name="onboarding3">Call your friends and start playing!</string>
     <string name="location_permissions">Location Permissions</string>
     <string name="location_permissions_required">Capture the Flag shares location data to identify nearby players and areas used in the game even when the app is closed or not in use.</string>
@@ -95,4 +95,10 @@
     <string name="refresh">Refresh</string>
     <string name="back_to_map">Back to map</string>
     <string name="choose_mini_game">Choose mini game for battles:</string>
+    <string name="delete_account">Delete account</string>
+    <string name="delete_account_description">This deletes your account and your player for good. Type your password to continue.</string>
+    <string name="deleting_account">Deleting…</string>
+    <string name="account_deleted">Your account was deleted</string>
+    <string name="wrong_password">Wrong password</string>
+    <string name="delete_account_failed">The account couldn’t be deleted. Check your connection and try again.</string>
 </resources>

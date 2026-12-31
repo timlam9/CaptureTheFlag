@@ -4,6 +4,7 @@ import com.lamti.capturetheflag.domain.game.Battle
 import com.lamti.capturetheflag.domain.game.BattleMiniGame
 import com.lamti.capturetheflag.domain.game.Game
 import com.lamti.capturetheflag.domain.game.GamePlayer
+import com.lamti.capturetheflag.domain.player.AccountDeletion
 import com.lamti.capturetheflag.domain.player.Player
 import kotlinx.coroutines.flow.Flow
 
@@ -15,6 +16,12 @@ interface FirestoreRepository {
     suspend fun loginUser(email: String, password: String): Boolean
 
     suspend fun logout()
+
+    /** Returns null when the password is right. */
+    suspend fun confirmPassword(password: String): AccountDeletion?
+
+    /** Deletes the player's profile and login. The password must have just been confirmed. */
+    suspend fun deleteAccount(): Boolean
 
     // Players
     fun observePlayer(): Flow<Player>

@@ -1,5 +1,7 @@
 package com.lamti.capturetheflag.presentation.ui.components.navigation
 
+import com.lamti.capturetheflag.domain.player.AccountDeletion
+import com.lamti.capturetheflag.presentation.ui.components.composables.common.DeleteAccountDialog
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -83,6 +85,12 @@ fun GameNavigation(
     val battleActionFailed = stringResource(Res.string.battle_action_failed)
     val battleRequestFailedMessage = stringResource(Res.string.battle_request_failed)
     val opponentText = stringResource(Res.string.battle_opponent)
+    val isDeletingAccount by viewModel.isDeletingAccount.collectAsState()
+    val accountDeleted = stringResource(Res.string.account_deleted)
+    val wrongPassword = stringResource(Res.string.wrong_password)
+    val deletionFailed = stringResource(Res.string.delete_account_failed)
+    var isDeletionOpen by remember { mutableStateOf(false) }
+    var deletionError by remember { mutableStateOf("") }
     var isJoining by remember { mutableStateOf(false) }
 
     val onBattleActionResult: (Boolean) -> Unit = { accepted ->
@@ -112,7 +120,30 @@ fun GameNavigation(
                 MenuScreen(
                     onLogoutClicked = { viewModel.logout(onLoggedOut) },
                     onNewGameClicked = { navController.navigate(Screen.CreateGame.route) },
-                    onJoinGameClicked = { navController.navigate(Screen.JoinGame.route) }
+                    onJoinGameClicked = { navController.navigate(Screen.JoinGame.route) },
+                    onDeleteAccountClicked = { isDeletionOpen = true }
+                )
+                if (isDeletionOpen) DeleteAccountDialog(
+                    isDeleting = isDeletingAccount,
+                    error = deletionError,
+                    onPasswordChanged = { deletionError = "" },
+                    onDismiss = {
+                        isDeletionOpen = false
+                        deletionError = ""
+                    },
+                    onDeleteClicked = { password ->
+                        viewModel.deleteAccount(password) { result ->
+                            when (result) {
+                                AccountDeletion.Deleted -> {
+                                    isDeletionOpen = false
+                                    toaster.show(accountDeleted)
+                                    onLoggedOut()
+                                }
+                                AccountDeletion.WrongPassword -> deletionError = wrongPassword
+                                AccountDeletion.Failed -> deletionError = deletionFailed
+                            }
+                        }
+                    }
                 )
             }
         }

@@ -259,11 +259,6 @@ private fun LoginButtonIcons(onLogoClicked: () -> Unit) {
         )
         Spacer(modifier = Modifier.width(16.dp))
         RoundedIcon(
-            icon = Res.drawable.ic_facebook_logo,
-            onClick = onLogoClicked
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        RoundedIcon(
             icon = Res.drawable.ic_apple_logo,
             onClick = onLogoClicked
         )

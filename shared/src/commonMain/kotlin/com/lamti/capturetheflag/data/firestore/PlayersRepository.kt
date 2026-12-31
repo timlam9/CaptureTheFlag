@@ -45,6 +45,19 @@ class PlayersRepository(
         }
     }
 
+    suspend fun deletePlayer(userID: String): Boolean = withContext(ioDispatcher) {
+        if (userID.isBlank()) return@withContext false
+        try {
+            player(userID).delete()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Napier.e("Delete player error: ${e.message}")
+            false
+        }
+    }
+
     private fun player(userID: String) = firestore.collection(COLLECTION_PLAYERS).document(userID)
 
     private fun DocumentSnapshot.toPlayer(): Player? = if (exists) data(PlayerRaw.serializer()).toPlayer() else null
