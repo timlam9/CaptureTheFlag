@@ -209,9 +209,12 @@ class GameEngine @Inject constructor(
         stopGameObservers()
         return coroutineScope.launch {
             val previousPlayer = _player.value
-            firestoreRepository.getPlayer()?.let {
-                if (_player.value.userID != previousPlayer.userID ||
-                    _player.value.gameDetails?.gameID != previousPlayer.gameDetails?.gameID) return@launch
+            val latestPlayer = firestoreRepository.getPlayer()
+            // The live observer may have published the player meanwhile. That one is newer, so it stays,
+            // and its game is the one to observe.
+            val isPlayerUnchanged = _player.value.userID == previousPlayer.userID &&
+                _player.value.gameDetails?.gameID == previousPlayer.gameDetails?.gameID
+            latestPlayer?.takeIf { isPlayerUnchanged }?.let {
                 if (_player.value.userID != it.userID || _player.value.gameDetails?.gameID != it.gameDetails?.gameID) {
                     cancelLossCleanup()
                 }

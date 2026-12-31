@@ -12,11 +12,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.tasks.await
 import timber.log.Timber
 import javax.inject.Inject
-import kotlin.coroutines.resumeWithException
 
 @SuppressLint("MissingPermission")
 class LocationRepository @Inject constructor(
@@ -24,14 +24,10 @@ class LocationRepository @Inject constructor(
     private val scope: CoroutineScope
 ) {
 
-    suspend fun awaitLastLocation(): Location = with(client) {
-        suspendCancellableCoroutine { continuation ->
-            lastLocation.addOnSuccessListener { location ->
-                continuation.resume(location) { }
-            }.addOnFailureListener { e ->
-                continuation.resumeWithException(e)
-            }
-        }
+    /** A phone has no last location when it's new or its GPS was just turned on, so wait for the first one. */
+    suspend fun awaitLastLocation(): Location {
+        val lastLocation: Location? = client.lastLocation.await()
+        return lastLocation ?: locationFlow().first()
     }
 
     fun locationFlow() = with(client) {
