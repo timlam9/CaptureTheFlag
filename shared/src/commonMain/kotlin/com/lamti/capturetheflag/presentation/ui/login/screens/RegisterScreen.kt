@@ -7,15 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.MaterialTheme
@@ -30,26 +25,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lamti.capturetheflag.presentation.ui.components.composables.common.DefaultButton
 import com.lamti.capturetheflag.presentation.ui.components.composables.common.InfoTextField
 import com.lamti.capturetheflag.presentation.ui.components.composables.common.PasswordTextField
-import com.lamti.capturetheflag.presentation.ui.components.composables.common.RoundedIcon
 import com.lamti.capturetheflag.presentation.ui.login.components.RegisterData
+import com.lamti.capturetheflag.presentation.ui.login.components.SocialLoginButtons
+import com.lamti.capturetheflag.data.authentication.SocialProvider
 import com.lamti.capturetheflag.utils.EMPTY
 
 @Composable
 fun RegisterScreen(
     isLoading: Boolean,
-    onLogoClicked: () -> Unit,
+    socialProviders: List<SocialProvider>,
+    onSocialLoginClicked: (SocialProvider) -> Unit,
     onSignUpClicked: (RegisterData) -> Unit
 ) {
     var username by remember { mutableStateOf(EMPTY) }
@@ -121,8 +115,7 @@ fun RegisterScreen(
                     onSignUpClicked(it)
             }
         )
-        OrSignUpRow()
-        LoginButtonIcons(onLogoClicked)
+        SocialLoginButtons(socialProviders, onSocialLoginClicked)
         Loading(isLoading)
     }
 }
@@ -197,72 +190,6 @@ private fun SingUpButton(
             )
         },
     )
-}
-
-@Composable
-private fun OrSignUpRow() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 24.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .height(3.dp)
-                .padding(start = 16.dp, end = 16.dp)
-                .weight(1f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            MaterialTheme.colors.background,
-                            MaterialTheme.colors.primary
-                        )
-                    )
-                )
-        )
-        Text(
-            text = stringResource(Res.string.or_sign_up_with),
-            style = MaterialTheme.typography.body2.copy(color = MaterialTheme.colors.onSurface, fontSize = 12.sp)
-        )
-        Box(
-            modifier = Modifier
-                .height(3.dp)
-                .padding(start = 16.dp, end = 16.dp)
-                .weight(1f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            MaterialTheme.colors.primary,
-                            MaterialTheme.colors.background
-                        )
-                    )
-                )
-        )
-    }
-}
-
-@Composable
-private fun LoginButtonIcons(onLogoClicked: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 24.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RoundedIcon(
-            icon = Res.drawable.ic_google_logo,
-            onClick = onLogoClicked
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        RoundedIcon(
-            icon = Res.drawable.ic_apple_logo,
-            onClick = onLogoClicked
-        )
-    }
 }
 
 @Composable

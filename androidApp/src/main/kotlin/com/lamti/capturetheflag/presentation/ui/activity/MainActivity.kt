@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.lamti.capturetheflag.App
+import com.lamti.capturetheflag.data.authentication.AndroidSocialLogin
 import com.lamti.capturetheflag.data.location.service.AndroidBackgroundGame
 import com.lamti.capturetheflag.domain.GameEngine
 import com.lamti.capturetheflag.domain.player.Player
@@ -22,11 +23,13 @@ class MainActivity : AppCompatActivity() {
     private val gameEngine: GameEngine by inject()
     private val geofenceEvents: GeofenceEvents by inject()
     private val backgroundGame: AndroidBackgroundGame by inject()
+    private val socialLogin: AndroidSocialLogin by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        socialLogin.activity = this
         setContent { App() }
 
         // A flag that the player reaches with the phone locked turns the screen on.
@@ -42,6 +45,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (isFinishing && gameEngine.player.value.status != Player.Status.Playing) backgroundGame.stop(isGameOver = false)
+        if (socialLogin.activity === this) socialLogin.activity = null
         super.onDestroy()
     }
 

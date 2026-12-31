@@ -33,6 +33,19 @@ class PlayersRepository(
         }
     }
 
+    /** Null when there is no answer. */
+    suspend fun hasPlayer(userID: String): Boolean? = withContext(ioDispatcher) {
+        if (userID.isBlank()) return@withContext null
+        try {
+            player(userID).get().exists
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Napier.e("Find player error: ${e.message}")
+            null
+        }
+    }
+
     suspend fun updatePlayer(player: Player): Boolean = withContext(ioDispatcher) {
         try {
             player(player.userID).set(PlayerRaw.serializer(), player.toRaw(), merge = true)

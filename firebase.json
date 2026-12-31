@@ -1,0 +1,9 @@
+{
+  "hosting": {
+    "public": "hosting",
+    "ignore": [
+      "**/.DS_Store"
+    ],
+    "cleanUrls": true
+  }
+}

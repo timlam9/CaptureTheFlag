@@ -39,6 +39,8 @@ zxing = "3.6.0"
 gson = "2.15.0"
 timber = "5.0.1"
 googleServices = "4.6.0"
+credentials = "1.6.0"
+googleid = "1.2.1"
 crashlytics = "3.0.8"
 secrets = "2.0.1"
 
@@ -98,6 +100,11 @@ firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashly
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
+
+# Login with Google
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 
 # AR & Utils
 ar-core = { group = "com.google.ar", name = "core", version.ref = "arCore" }

@@ -19,14 +19,16 @@ import com.lamti.capturetheflag.resources.Res
 import com.lamti.capturetheflag.resources.cancel
 import com.lamti.capturetheflag.resources.delete_account
 import com.lamti.capturetheflag.resources.delete_account_description
+import com.lamti.capturetheflag.resources.delete_social_account_description
 import com.lamti.capturetheflag.resources.deleting_account
 import com.lamti.capturetheflag.resources.password
 import com.lamti.capturetheflag.utils.EMPTY
 import org.jetbrains.compose.resources.stringResource
 
-/** Asks for the password, because the account can't come back. */
+/** Asks for the password, if the account has one, because it can't come back. */
 @Composable
 fun DeleteAccountDialog(
+    hasPassword: Boolean,
     isDeleting: Boolean,
     error: String,
     onPasswordChanged: () -> Unit,
@@ -47,10 +49,12 @@ fun DeleteAccountDialog(
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = stringResource(Res.string.delete_account_description),
+                    text = stringResource(
+                        if (hasPassword) Res.string.delete_account_description else Res.string.delete_social_account_description
+                    ),
                     style = MaterialTheme.typography.body1
                 )
-                PasswordTextField(
+                if (hasPassword) PasswordTextField(
                     modifier = Modifier.padding(top = 12.dp),
                     text = password,
                     error = error,
@@ -59,11 +63,15 @@ fun DeleteAccountDialog(
                         password = it.trim()
                         onPasswordChanged()
                     }
+                ) else if (error.isNotEmpty()) Text(
+                    modifier = Modifier.padding(top = 12.dp),
+                    text = error,
+                    style = MaterialTheme.typography.body2.copy(color = MaterialTheme.colors.error)
                 )
             }
         },
         confirmButton = {
-            val canDelete = password.isNotEmpty() && !isDeleting
+            val canDelete = (password.isNotEmpty() || !hasPassword) && !isDeleting
             TextButton(enabled = canDelete, onClick = { onDeleteClicked(password) }) {
                 Text(
                     text = stringResource(if (isDeleting) Res.string.deleting_account else Res.string.delete_account),

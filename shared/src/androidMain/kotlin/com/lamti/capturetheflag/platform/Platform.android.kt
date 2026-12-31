@@ -18,6 +18,8 @@ import com.google.ar.core.ArCoreApk
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.WriterException
 import com.google.zxing.qrcode.QRCodeWriter
+import com.lamti.capturetheflag.data.authentication.AndroidSocialLogin
+import com.lamti.capturetheflag.data.authentication.SocialLogin
 import com.lamti.capturetheflag.data.location.AndroidLocationRepository
 import com.lamti.capturetheflag.data.location.GeofencingRepository
 import com.lamti.capturetheflag.data.location.LocationRepository
@@ -49,6 +51,7 @@ actual val platformModule: Module = module {
     single<GeofencingRepository> {
         AndroidGeofencingRepository(androidContext(), LocationServices.getGeofencingClient(androidContext()), get())
     }
+    single { AndroidSocialLogin(androidContext()) } binds arrayOf(SocialLogin::class)
     single { NotificationHelper(androidContext()) } binds arrayOf(Notifier::class)
     single<SoundPlayer> { AndroidSoundPlayer(androidContext()) }
     single { AndroidBackgroundGame(androidContext(), get()) } binds arrayOf(BackgroundGame::class)

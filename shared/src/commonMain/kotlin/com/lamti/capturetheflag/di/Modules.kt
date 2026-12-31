@@ -41,7 +41,7 @@ private val commonModule = module {
     single { Firebase.auth }
     single { Firebase.firestore }
     single { Firebase.database(DATABASE_URL) }
-    single { AuthenticationRepository(get(), ioDispatcher) }
+    single { AuthenticationRepository(get(), get(), ioDispatcher) }
     single { PlayersRepository(get(), ioDispatcher) }
     single { GamesRepository(get(), ioDispatcher, get(), get()) }
     single { FirebaseDatabaseRepository(get(), get(), ioDispatcher) }
@@ -53,8 +53,8 @@ private val commonModule = module {
     single { GameEngine(get(), get(), get(), get()) }
     single { FlagPlacer(get(), get()) }
 
-    viewModel { MainViewModel(get(), get(), get(), get(), get()) }
-    viewModel { MapViewModel(get(), get(), get(), get()) }
+    viewModel { MainViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { MapViewModel(get(), get(), get(), get(), get()) }
     viewModel { ArViewModel(get(), get()) }
 }
 

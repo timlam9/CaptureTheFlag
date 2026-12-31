@@ -1,11 +1,12 @@
 import SwiftUI
+import GoogleSignIn
 import Shared
 
 @main
 struct iOSApp: App {
 
     init() {
-        MainViewControllerKt.startApp()
+        MainViewControllerKt.startApp(socialLogin: SocialLogin.make())
     }
 
     var body: some Scene {
@@ -13,6 +14,7 @@ struct iOSApp: App {
             ComposeView()
                 .ignoresSafeArea()
                 .statusBarHidden()
+                .onOpenURL { GIDSignIn.sharedInstance.handle($0) }
         }
     }
 }

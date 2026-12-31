@@ -3,9 +3,12 @@ package com.lamti.capturetheflag.presentation.ui.activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lamti.capturetheflag.data.authentication.AuthenticationRepository
+import com.lamti.capturetheflag.data.authentication.SocialLogin
+import com.lamti.capturetheflag.data.authentication.SocialProvider
 import com.lamti.capturetheflag.domain.FirestoreRepository
 import com.lamti.capturetheflag.domain.GameEngine
 import com.lamti.capturetheflag.domain.game.ProgressState
+import com.lamti.capturetheflag.domain.player.SocialLoginResult
 import com.lamti.capturetheflag.platform.BackgroundGame
 import com.lamti.capturetheflag.presentation.ui.DatastoreHelper
 import com.lamti.capturetheflag.presentation.ui.login.components.LoginData
@@ -22,6 +25,7 @@ class MainViewModel(
     authenticationRepository: AuthenticationRepository,
     private val firestoreRepository: FirestoreRepository,
     private val dataStore: DatastoreHelper,
+    socialLogin: SocialLogin,
     gameEngine: GameEngine,
     backgroundGame: BackgroundGame
 ) : ViewModel() {
@@ -35,8 +39,16 @@ class MainViewModel(
     val stayInSplashScreen: StateFlow<Boolean> = gameEngine.stayInSplashScreen
     val initialLoginScreen = dataStore.initialScreen
     val hasPermissions = dataStore.hasPreferences
+    val socialProviders: List<SocialProvider> = socialLogin.providers
 
     init {
+        // Someone who deleted the account on the web page or on another phone would wait for the profile forever.
+        if (_isLoggedIn.value) viewModelScope.launch {
+            if (firestoreRepository.hasPlayer() == false) {
+                gameEngine.logout()
+                onLoggedOut()
+            }
+        }
         viewModelScope.launch {
             combine(gameEngine.game, gameEngine.player) { game, player ->
                 // The last game stays in memory after the player leaves it.
@@ -57,6 +69,14 @@ class MainViewModel(
 
     fun register(data: RegisterData, onFailed: () -> Unit) =
         enter(onFailed) { firestoreRepository.registerUser(data.email, data.password, data.username) }
+
+    fun loginWith(provider: SocialProvider, onFailed: (SocialLoginResult) -> Unit) {
+        var result = SocialLoginResult.Failed
+        enter(onFailed = { onFailed(result) }) {
+            result = firestoreRepository.loginWith(provider)
+            result == SocialLoginResult.LoggedIn
+        }
+    }
 
     fun onLoggedOut() {
         _isLoggedIn.value = false

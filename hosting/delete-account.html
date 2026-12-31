@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete your Capture The Flag account</title>
+<meta name="description" content="Delete your Capture The Flag account and its data, without the app.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0f);--ink:light-dark(#1d1f23,#ececee);--soft:light-dark(#5c6068,#a3a3a8);--field:light-dark(#f3f3f3,#1f2024);--line:light-dark(#8b9099,#6d7078);--blue:light-dark(#1a5fd0,#8ab4f8);--on-blue:light-dark(#fff,#0e0e0f);--red:light-dark(#b3261e,#ff8a80);--on-red:light-dark(#fff,#0e0e0f)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif;overflow-wrap:break-word}
+main{max-width:600px;margin:auto;padding:40px 20px 64px}
+h1{font-size:32px;line-height:1.15;margin:0 0 12px}
+h2{font-size:21px;margin:40px 0 8px}
+li{margin-block:4px}
+form,#account{margin-top:28px}
+label{display:block;font-weight:600;margin-top:16px}
+input{width:100%;min-height:48px;margin-top:6px;padding:10px 12px;font:inherit;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:8px}
+button{min-height:48px;padding:10px 20px;font:600 17px/1.2 system-ui,sans-serif;border:0;border-radius:8px;background:var(--blue);color:var(--on-blue);cursor:pointer}
+button.plain{background:none;color:var(--blue);border:1px solid currentColor}
+button.red{background:var(--red);color:var(--on-red)}
+button:disabled{opacity:.5;cursor:default}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#message{min-height:1.55em;margin-top:20px;font-weight:600}
+#message.error{color:var(--red)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Delete your Capture The Flag account</h1>
+<p>For the players of Capture The Flag (com.lamti.capturetheflag) on Android and iPhone. You can do it here without the app, or in the app from the menu, with “Delete account”.</p>
+
+<form id="login">
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="email" required>
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <div class="buttons">
+    <button>Log in</button>
+    <button type="button" class="plain" id="forgot">Forgot your password?</button>
+  </div>
+  <div class="buttons" id="social" hidden>
+    <button type="button" class="plain" data-provider="google">Log in with Google</button>
+    <button type="button" class="plain" data-provider="apple">Log in with Apple</button>
+  </div>
+</form>
+
+<div id="account" hidden>
+  <p>You are logged in as <strong id="who"></strong>. If you delete your account, it can’t come back.</p>
+  <div class="buttons">
+    <button type="button" class="red" id="delete">Delete my account</button>
+    <button type="button" class="plain" id="keep">Keep it</button>
+  </div>
+</div>
+
+<p id="message" role="status"></p>
+<noscript><p>This page needs JavaScript to log you in.</p></noscript>
+
+<h2>What is deleted</h2>
+<ul>
+  <li>Your login: your email, your password, and the link with your Google or Apple account.</li>
+  <li>Your player: your username, your email and the game you are in.</li>
+  <li>Your place and your last position in a game that is still open. You leave the game.</li>
+</ul>
+<p>It is deleted right away.</p>
+
+<h2>What is kept</h2>
+<ul>
+  <li>A game that has ended may still have the random ID of your player, or your username as the winner of a battle.</li>
+  <li>Crash reports and usage statistics of the Android app don’t have your name or your email. Google deletes them after a set time.</li>
+</ul>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js";
+import { initializeAuth, inMemoryPersistence, browserPopupRedirectResolver, signInWithEmailAndPassword, signInWithPopup, sendPasswordResetEmail, revokeAccessToken, deleteUser, signOut, GoogleAuthProvider, OAuthProvider } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, runTransaction } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { getDatabase, ref, remove } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js";
+
+// Turn it on together with the login with Google and Apple in the Firebase console.
+const SOCIAL_LOGIN = false;
+const DATABASE_URL = "https://corded-racer-341709-default-rtdb.europe-west1.firebasedatabase.app";
+
+const $ = id => document.getElementById(id);
+const messages = {
+  "auth/invalid-credential": "The email or the password is wrong.",
+  "auth/wrong-password": "The email or the password is wrong.",
+  "auth/user-not-found": "The email or the password is wrong.",
+  "auth/invalid-email": "This isn’t a valid email.",
+  "auth/too-many-requests": "Too many tries. Wait a little and try again.",
+  "auth/network-request-failed": "There is no connection. Try again.",
+  "auth/popup-blocked": "Your browser blocked the login window. Allow it and try again.",
+  "auth/account-exists-with-different-credential": "This email has another way to log in. Use the one you use in the app.",
+  "auth/requires-recent-login": "You logged in a while ago. Log in again to delete your account."
+};
+const cancelled = ["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/user-cancelled"];
+
+let auth, firestore, database, user, appleToken;
+
+function say(text, isError = false) {
+  $("message").textContent = text;
+  $("message").className = isError ? "error" : "";
+}
+
+function show(newUser) {
+  user = newUser;
+  $("login").hidden = !!user;
+  $("account").hidden = !user;
+  $("who").textContent = user ? user.email || user.displayName || "a player without an email" : "";
+}
+
+/** One thing at a time, with its errors in the message. */
+async function act(text, action) {
+  const buttons = [...document.querySelectorAll("button")];
+  buttons.forEach(it => it.disabled = true);
+  say(text);
+  try {
+    await action();
+  } catch (error) {
+    console.error(error);
+    if (error.code === "auth/requires-recent-login") show(null);
+    if (cancelled.includes(error.code)) say("");
+    else say(messages[error.code] || "Something went wrong and nothing more was deleted. Try again.", true);
+  } finally {
+    buttons.forEach(it => it.disabled = false);
+  }
+}
+
+/** The same as BattleSynchronization.leave in the app. */
+function leave(game, uid) {
+  const without = players => (players || []).filter(it => it.id !== uid);
+  const teams = [game.redPlayers || [], game.greenPlayers || []];
+  const canGoOn = battle => battle.state === "Over"
+    ? battle.players.length > 0
+    : teams.every(team => battle.players.some(player => team.some(it => it.id === player.id)));
+  const state = game.gameState || {};
+  return {
+    ...game,
+    redPlayers: without(game.redPlayers),
+    greenPlayers: without(game.greenPlayers),
+    battles: (game.battles || []).flatMap(battle => {
+      if (!(battle.players || []).some(it => it.id === uid)) return [battle];
+      if (!battle.multiplayer) return [];
+      const rest = { ...battle, players: without(battle.players) };
+      return canGoOn(rest) ? [rest] : [];
+    }),
+    gameState: {
+      ...state,
+      redFlagCaptured: state.redFlagCaptured === uid ? null : state.redFlagCaptured ?? null,
+      greenFlagCaptured: state.greenFlagCaptured === uid ? null : state.greenFlagCaptured ?? null
+    }
+  };
+}
+
+async function leaveGame(gameID, uid) {
+  const game = doc(firestore, "games", gameID);
+  const isEmpty = await runTransaction(firestore, async transaction => {
+    const snapshot = await transaction.get(game);
+    if (!snapshot.exists()) return true;
+    const updated = leave(snapshot.data(), uid);
+    if (updated.redPlayers.length + updated.greenPlayers.length === 0) {
+      transaction.delete(game);
+      return true;
+    }
+    transaction.set(game, updated);
+    return false;
+  });
+  await remove(ref(database, isEmpty ? `root/${gameID}` : `root/${gameID}/${uid}`));
+}
+
+async function deleteAccount() {
+  const player = doc(firestore, "players", user.uid);
+  const profile = await getDoc(player);
+  const gameID = profile.data()?.gameDetails?.gameID;
+  if (gameID) await leaveGame(gameID, user.uid);
+  // The profile goes first: without the login nobody may delete it.
+  await deleteDoc(player);
+  try {
+    // Apple wants to know. The account is deleted even if this fails.
+    if (appleToken) await revokeAccessToken(auth, appleToken).catch(console.error);
+    await deleteUser(user);
+  } catch (error) {
+    if (profile.exists()) await setDoc(player, { ...profile.data(), status: "Online", gameDetails: { gameID: "", team: "", rank: "" } });
+    throw error;
+  }
+  appleToken = null;
+  show(null);
+  $("login").hidden = true;
+  say("Your account is deleted.");
+}
+
+$("login").addEventListener("submit", event => {
+  event.preventDefault();
+  act("Logging in…", async () => {
+    show((await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value)).user);
+    $("password").value = "";
+    say("");
+  });
+});
+$("forgot").addEventListener("click", () => {
+  if (!$("email").reportValidity()) return;
+  act("Sending…", async () => {
+    await sendPasswordResetEmail(auth, $("email").value.trim());
+    say("If this email has an account, a message to change the password is on its way. Then log in here.");
+  });
+});
+$("social").addEventListener("click", ({ target }) => {
+  const name = target.dataset.provider;
+  if (!name) return;
+  act("Logging in…", async () => {
+    const provider = name === "apple" ? new OAuthProvider("apple.com") : new GoogleAuthProvider();
+    const result = await signInWithPopup(auth, provider);
+    if (name === "apple") appleToken = OAuthProvider.credentialFromResult(result)?.accessToken;
+    show(result.user);
+    say("");
+  });
+});
+$("delete").addEventListener("click", () => act("Deleting…", deleteAccount));
+$("keep").addEventListener("click", () => act("", async () => {
+  await signOut(auth);
+  appleToken = null;
+  show(null);
+  say("Your account is still there.");
+}));
+
+await act("", async () => {
+  // Firebase Hosting serves it, once the project has a web app.
+  const config = await (await fetch("/__/firebase/init.json")).json();
+  const app = initializeApp({ ...config, databaseURL: DATABASE_URL });
+  // The login doesn't stay in the browser.
+  auth = initializeAuth(app, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
+  firestore = getFirestore(app);
+  database = getDatabase(app);
+  $("social").hidden = !SOCIAL_LOGIN;
+});
+</script>
+</body>
+</html>

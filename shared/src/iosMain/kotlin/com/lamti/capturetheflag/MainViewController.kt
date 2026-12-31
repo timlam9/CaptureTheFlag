@@ -9,26 +9,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
+import com.lamti.capturetheflag.data.authentication.IosSocialLogin
+import com.lamti.capturetheflag.data.authentication.SocialLogin
+import com.lamti.capturetheflag.data.authentication.SocialLoginScreens
 import com.lamti.capturetheflag.di.initKoin
 import com.lamti.capturetheflag.platform.observeAppState
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.initialize
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
+import org.koin.dsl.module
 import platform.Foundation.NSBundle
 import platform.UIKit.UIViewController
 import kotlin.experimental.ExperimentalNativeApi
 
 private val hasFirebase by lazy { NSBundle.mainBundle.pathForResource("GoogleService-Info", ofType = "plist") != null }
 
-/** Called once, before the first screen. */
+/**
+ * Called once, before the first screen.
+ * @param socialLogin null until the login with Google and Apple is set up.
+ */
 @OptIn(ExperimentalNativeApi::class)
-fun startApp() {
+fun startApp(socialLogin: SocialLoginScreens?) {
     if (Platform.isDebugBinary) Napier.base(DebugAntilog())
     if (!hasFirebase) return
     Firebase.initialize()
     observeAppState()
-    initKoin()
+    initKoin { modules(module { single<SocialLogin> { IosSocialLogin(get(), socialLogin) } }) }
 }
 
 fun MainViewController(): UIViewController = ComposeUIViewController {

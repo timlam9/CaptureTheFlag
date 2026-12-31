@@ -421,8 +421,9 @@ class GameEngine(
         _stayInSplashScreen.value = true
     }
 
+    /** @param password only for an account that has one. */
     suspend fun deleteAccount(password: String): AccountDeletion {
-        firestoreRepository.confirmPassword(password)?.let { return it }
+        firestoreRepository.confirmLogin(password)?.let { return it }
         // Closing the app's screen must not leave half an account behind.
         return withContext(NonCancellable) {
             val gameID = _player.value.gameDetails?.gameID.orEmpty()

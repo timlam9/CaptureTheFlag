@@ -88,6 +88,7 @@ fun GameNavigation(
     val isDeletingAccount by viewModel.isDeletingAccount.collectAsState()
     val accountDeleted = stringResource(Res.string.account_deleted)
     val wrongPassword = stringResource(Res.string.wrong_password)
+    val wrongAccount = stringResource(Res.string.wrong_account)
     val deletionFailed = stringResource(Res.string.delete_account_failed)
     var isDeletionOpen by remember { mutableStateOf(false) }
     var deletionError by remember { mutableStateOf("") }
@@ -124,6 +125,7 @@ fun GameNavigation(
                     onDeleteAccountClicked = { isDeletionOpen = true }
                 )
                 if (isDeletionOpen) DeleteAccountDialog(
+                    hasPassword = remember { viewModel.hasPassword() },
                     isDeleting = isDeletingAccount,
                     error = deletionError,
                     onPasswordChanged = { deletionError = "" },
@@ -132,6 +134,7 @@ fun GameNavigation(
                         deletionError = ""
                     },
                     onDeleteClicked = { password ->
+                        deletionError = ""
                         viewModel.deleteAccount(password) { result ->
                             when (result) {
                                 AccountDeletion.Deleted -> {
@@ -140,6 +143,8 @@ fun GameNavigation(
                                     onLoggedOut()
                                 }
                                 AccountDeletion.WrongPassword -> deletionError = wrongPassword
+                                AccountDeletion.WrongAccount -> deletionError = wrongAccount
+                                AccountDeletion.Cancelled -> Unit
                                 AccountDeletion.Failed -> deletionError = deletionFailed
                             }
                         }

@@ -3,6 +3,7 @@ package com.lamti.capturetheflag.presentation.ui.fragments.maps
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.lamti.capturetheflag.domain.player.AccountDeletion
+import com.lamti.capturetheflag.domain.FirestoreRepository
 import com.lamti.capturetheflag.domain.FlagPlacer
 import com.lamti.capturetheflag.domain.emptyPosition
 import com.lamti.capturetheflag.domain.session.GeofenceEvents
@@ -29,7 +30,8 @@ class MapViewModel(
     private val gameEngine: GameEngine,
     private val geofenceEvents: GeofenceEvents,
     private val flagPlacer: FlagPlacer,
-    private val arSupport: ArSupport
+    private val arSupport: ArSupport,
+    private val firestoreRepository: FirestoreRepository
 ) : ViewModel() {
 
 
@@ -101,6 +103,8 @@ class MapViewModel(
 
     private val _isDeletingAccount = MutableStateFlow(false)
     val isDeletingAccount: StateFlow<Boolean> = _isDeletingAccount.asStateFlow()
+
+    fun hasPassword(): Boolean = firestoreRepository.hasPassword()
 
     fun deleteAccount(password: String, onResult: (AccountDeletion) -> Unit) {
         if (_isDeletingAccount.value) return

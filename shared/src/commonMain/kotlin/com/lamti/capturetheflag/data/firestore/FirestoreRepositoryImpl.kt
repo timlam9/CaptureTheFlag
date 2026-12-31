@@ -3,6 +3,7 @@ package com.lamti.capturetheflag.data.firestore
 import io.github.aakira.napier.Napier
 import com.lamti.capturetheflag.domain.LatLng
 import com.lamti.capturetheflag.data.authentication.AuthenticationRepository
+import com.lamti.capturetheflag.data.authentication.SocialProvider
 import com.lamti.capturetheflag.data.battle.BattleServer
 import com.lamti.capturetheflag.domain.FirestoreRepository
 import com.lamti.capturetheflag.domain.game.Battle
@@ -11,6 +12,8 @@ import com.lamti.capturetheflag.domain.game.Game
 import com.lamti.capturetheflag.domain.game.GamePlayer
 import com.lamti.capturetheflag.domain.player.Player
 import com.lamti.capturetheflag.domain.player.PlayerDetails
+import com.lamti.capturetheflag.domain.player.SocialLoginResult
+import com.lamti.capturetheflag.domain.player.playerName
 import com.lamti.capturetheflag.utils.EMPTY
 import com.lamti.capturetheflag.utils.LOGGER_TAG
 import kotlinx.coroutines.flow.Flow
@@ -43,11 +46,38 @@ class FirestoreRepositoryImpl(
         true
     } ?: false
 
-    override suspend fun loginUser(email: String, password: String) = authenticationRepository.loginUser(email, password)
+    override suspend fun loginUser(email: String, password: String): Boolean =
+        authenticationRepository.loginUser(email, password) && ensurePlayer(name = null)
+
+    override suspend fun loginWith(provider: SocialProvider): SocialLoginResult {
+        val (result, name) = authenticationRepository.loginWith(provider)
+        return if (result == SocialLoginResult.LoggedIn && !ensurePlayer(name)) SocialLoginResult.Failed else result
+    }
+
+    /** The game doesn't open without a profile, and only the registration with an email makes one. */
+    private suspend fun ensurePlayer(name: String?): Boolean {
+        val user = authenticationRepository.getCurrentUser() ?: return false
+        val isReady = when (playersRepository.hasPlayer(user.uid)) {
+            true -> true
+            false -> playersRepository.updatePlayer(
+                Player(
+                    userID = user.uid,
+                    status = Player.Status.Online,
+                    details = PlayerDetails(username = playerName(name ?: user.displayName), email = user.email.orEmpty()),
+                    gameDetails = null
+                )
+            )
+            null -> false
+        }
+        if (!isReady) logout()
+        return isReady
+    }
 
     override suspend fun logout() = authenticationRepository.logout()
 
-    override suspend fun confirmPassword(password: String) = authenticationRepository.confirmPassword(password)
+    override fun hasPassword(): Boolean = authenticationRepository.socialProvider == null
+
+    override suspend fun confirmLogin(password: String) = authenticationRepository.confirmLogin(password)
 
     override suspend fun deleteAccount(): Boolean {
         // The profile goes first: without the login nobody may delete it.
@@ -65,6 +95,8 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun getPlayer(): Player? = playersRepository.getPlayer(userID)
+
+    override suspend fun hasPlayer(): Boolean? = playersRepository.hasPlayer(userID)
 
     override suspend fun updatePlayer(player: Player) = playersRepository.updatePlayer(player)
 

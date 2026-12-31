@@ -7,6 +7,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.lamti.capturetheflag.data.authentication.SocialProvider
 import com.lamti.capturetheflag.presentation.ui.components.composables.common.PortraitWidth
 import com.lamti.capturetheflag.presentation.ui.login.screens.IntroScreen
 import com.lamti.capturetheflag.presentation.ui.login.screens.LoginScreen
@@ -22,7 +23,8 @@ fun LoginAndRegistration(
     onOnboardingStartButtonClicked: () -> Unit,
     onPermissionsOkClicked: () -> Unit,
     isLoading: Boolean,
-    onLogoClicked: () -> Unit,
+    socialProviders: List<SocialProvider>,
+    onSocialLoginClicked: (SocialProvider) -> Unit,
     onLoginClicked: (LoginData) -> Unit,
     onRegisterClicked: (RegisterData) -> Unit
 ) {
@@ -58,7 +60,8 @@ fun LoginAndRegistration(
                     PortraitWidth(Modifier.safePadding()) {
                         LoginScreen(
                             isLoading = isLoading,
-                            onLogoClicked = onLogoClicked,
+                            socialProviders = socialProviders,
+                            onSocialLoginClicked = onSocialLoginClicked,
                             onSignInClicked = onLoginClicked
                         )
                     }
@@ -70,7 +73,8 @@ fun LoginAndRegistration(
                     PortraitWidth(Modifier.safePadding()) {
                         RegisterScreen(
                             isLoading = isLoading,
-                            onLogoClicked = onLogoClicked,
+                            socialProviders = socialProviders,
+                            onSocialLoginClicked = onSocialLoginClicked,
                             onSignUpClicked = onRegisterClicked
                         )
                     }

@@ -3,6 +3,9 @@ TEAM_ID=
 BUNDLE_ID=com.lamti.capturetheflag
 APP_NAME=Capture The Flag
 
+// REVERSED_CLIENT_ID of GoogleService-Info.plist. The login with Google and Apple stays hidden until it is here.
+GOOGLE_REVERSED_CLIENT_ID=com.lamti.capturetheflag
+
 // The same as the Android app's.
 MARKETING_VERSION=1.16
 CURRENT_PROJECT_VERSION=16

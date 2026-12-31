@@ -101,4 +101,8 @@
     <string name="account_deleted">Your account was deleted</string>
     <string name="wrong_password">Wrong password</string>
     <string name="delete_account_failed">The account couldn’t be deleted. Check your connection and try again.</string>
+    <string name="delete_social_account_description">This deletes your account and your player for good. You will log in once more to confirm it.</string>
+    <string name="wrong_account">That is another account. Log in with the one that you want to delete.</string>
+    <string name="social_login_other">This email already has an account. Log in the way you did the first time.</string>
+    <string name="social_login_failed">You couldn’t log in. Check your connection and try again.</string>
 </resources>
