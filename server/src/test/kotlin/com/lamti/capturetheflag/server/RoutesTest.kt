@@ -13,8 +13,12 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -65,6 +69,23 @@ class RoutesTest {
         assertEquals(HttpStatusCode.OK, act("green", "game/battles/$id/acknowledge"))
         assertEquals(HttpStatusCode.OK, act("red", "game/battles/$id/acknowledge"))
         assertTrue(store.game.battles.isEmpty())
+    }
+
+    @Test fun theActionsOfAGameRunOneAtATime() = runTest {
+        var running = 0
+        var most = 0
+        val slowStore = object : GameStore {
+            override suspend fun change(gameID: String, transition: (BattleGame) -> BattleGame?): BattleGame? {
+                most = maxOf(most, ++running)
+                delay(100)
+                running--
+                return null
+            }
+            override suspend fun username(playerID: String) = playerID
+        }
+        val service = BattleService(slowStore, backgroundScope)
+        List(4) { launch { service.leave("game", "player$it") } }.joinAll()
+        assertEquals(1, most)
     }
 
     @Test fun theServerCancelsAnAbandonedDuelByItself() = server {

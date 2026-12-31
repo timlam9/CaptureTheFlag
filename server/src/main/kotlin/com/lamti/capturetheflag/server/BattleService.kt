@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -25,6 +27,10 @@ class BattleService(
 
     private val logger = LoggerFactory.getLogger(BattleService::class.java)
     private val timers = ConcurrentHashMap<String, Job>()
+
+    // One change of a game at a time. Simultaneous transactions on a document lock each other out in
+    // Firestore, and retry after seconds. Games may share a lock, for the number of locks to be fixed.
+    private val locks = List(64) { Mutex() }
 
     suspend fun challenge(gameID: String, playerID: String, opponentID: String): Boolean {
         val players = listOf(BattlingPlayer(playerID, false), BattlingPlayer(opponentID, false))
@@ -55,7 +61,8 @@ class BattleService(
         change(gameID) { BattleSynchronization.tick(it, battleID, now()) }
 
     private suspend fun change(gameID: String, transition: (BattleGame) -> BattleGame?): Boolean {
-        val updated = store.change(gameID, transition) ?: return false
+        val lock = locks[gameID.hashCode().mod(locks.size)]
+        val updated = lock.withLock { store.change(gameID, transition) } ?: return false
         updated.battles.forEach { schedule(gameID, it) }
         return true
     }
