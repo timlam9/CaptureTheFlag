@@ -81,7 +81,9 @@ class MapViewModel(
 
     /** Called when the player is logged in and the location is on. */
     fun start() {
-        if (gameJobs.isNotEmpty()) return
+        // The engine also stops when the app logs out by itself, because the account was deleted elsewhere.
+        if (gameEngine.isObservingPlayer) return
+        gameJobs.forEach { it.cancel() }
         gameEngine.wakeUpBattleServer()
         gameEngine.observePlayer()
         gameEngine.observeGame()

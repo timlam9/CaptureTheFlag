@@ -175,6 +175,8 @@ class GameEngine(
     private var lossCleanupGameID: String? = null
     private var lossCleanupPlayerID: String? = null
 
+    val isObservingPlayer: Boolean get() = playerObserverJob?.isActive == true
+
     fun observePlayer(): Job {
         playerObserverJob?.cancel()
         return playerFlow().launchIn(coroutineScope).also { playerObserverJob = it }

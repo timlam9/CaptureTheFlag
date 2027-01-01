@@ -1,0 +1,26 @@
+{
+  "rules": {
+    "root": {
+      // The live positions of a game. Players need its code, and nobody can list the games.
+      "$gameID": {
+        ".read": "auth != null",
+        // The last player who leaves deletes what is left.
+        ".write": "auth != null && !newData.exists() && (!data.exists() || data.child(auth.uid).exists())",
+        "$userID": {
+          ".write": "auth != null && auth.uid === $userID",
+          ".validate": "newData.hasChildren(['id', 'team', 'position', 'username'])",
+          "id": { ".validate": "newData.val() === $userID" },
+          "team": { ".validate": "newData.val() === 'Red' || newData.val() === 'Green' || newData.val() === 'Unknown'" },
+          "username": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "position": {
+            ".validate": "newData.hasChildren(['latitude', 'longitude'])",
+            "latitude": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+            "longitude": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+            "$other": { ".validate": false }
+          },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

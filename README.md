@@ -35,3 +35,9 @@ Google Play asks for its address. It needs a web app in the Firebase project, wh
     firebase deploy --only hosting --project corded-racer-341709
 
 `leave` in the page does the same as `BattleSynchronization.leave` in `core`, so they change together.
+
+## The database rules
+
+`firestore.rules` and `database.rules.json` say who may read and change the data. To publish them:
+
+    firebase deploy --only firestore:rules,database --project corded-racer-341709

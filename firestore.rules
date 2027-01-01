@@ -1,0 +1,234 @@
+rules_version = '2';
+
+// ===============================================================
+// Data model. The app and the battle server use only these two collections. The server isn't limited by these rules.
+//
+// players/{uid}: the profile, private to its player because it has the email.
+//   - userID: string, the uid
+//   - status: Online, Connecting, Playing or Lost
+//   - details: { username: string, email: string }
+//   - gameDetails: null or { gameID: string, team: string, rank: string }
+//
+// games/{code}: a game. Players get it with its code, and nobody can list the games.
+//   - gameID: string, the code (immutable)      - title, battleMiniGame: string (immutable)
+//   - flagRadius, gameRadius: number            - multiplayerBattles: bool (missing in old games)
+//   - redPlayers, greenPlayers: [{ id: uid, hasLost: bool }]. The first red player made the game.
+//   - battles: list of maps, written by the server, or by the players when the server doesn't answer
+//   - gameState: { state, winners, safehouse, redFlag, greenFlag, redFlagCaptured, greenFlagCaptured }
+//
+// Known limits: rules can't look inside each item of a list. So they check how many players there are, but a player of a
+// game who changes the app can still cheat in the battles of that game, or end it early.
+// ===============================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userID) {
+      return isAuthenticated() && request.auth.uid == userID;
+    }
+
+    function isText(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function isTextOrNull(value, max) {
+      return value == null || isText(value, max);
+    }
+
+    // ------------------------------ Players ------------------------------
+
+    function isValidPlayer(userID, player) {
+      return player.keys().hasOnly(['userID', 'status', 'details', 'gameDetails'])
+        && player.userID == userID
+        && player.status in ['Online', 'Connecting', 'Playing', 'Lost']
+        && player.details is map
+        && player.details.keys().hasOnly(['username', 'email'])
+        && isText(player.details.username, 200)
+        && isText(player.details.email, 320)
+        && isValidGameDetails(player.get('gameDetails', null));
+    }
+
+    function isValidGameDetails(details) {
+      return details == null || (details is map
+        && details.keys().hasOnly(['gameID', 'team', 'rank'])
+        && isText(details.gameID, 200)
+        && details.team in ['', 'Unknown', 'Red', 'Green']
+        && details.rank in ['', 'Soldier', 'Leader', 'Captain']);
+    }
+
+    match /players/{userID} {
+      allow read, delete: if isOwner(userID);
+      allow create, update: if isOwner(userID) && isValidPlayer(userID, request.resource.data);
+    }
+
+    // ------------------------------ Games ------------------------------
+
+    function isValidGame(gameID, game) {
+      return game.keys().hasOnly(['gameID', 'title', 'flagRadius', 'gameRadius', 'gameState', 'battleMiniGame',
+          'redPlayers', 'greenPlayers', 'battles', 'multiplayerBattles'])
+        && game.gameID == gameID
+        && isText(game.title, 200)
+        && game.battleMiniGame in ['None', 'TapTheFlag']
+        && isRadius(game.flagRadius)
+        && isRadius(game.gameRadius)
+        && game.get('multiplayerBattles', false) is bool
+        && game.redPlayers is list && game.redPlayers.size() <= 100
+        && game.greenPlayers is list && game.greenPlayers.size() <= 100
+        && game.battles is list && game.battles.size() <= 100
+        && isValidState(game.gameState);
+    }
+
+    function isRadius(value) {
+      return value is number && value > 0 && value <= 100000;
+    }
+
+    function isValidState(state) {
+      return state is map
+        && state.keys().hasOnly(['state', 'winners', 'safehouse', 'redFlag', 'greenFlag', 'redFlagCaptured', 'greenFlagCaptured'])
+        && state.state in ['Idle', 'Created', 'SettingGame', 'SettingFlags', 'Started', 'Ended']
+        && state.winners in ['Unknown', 'Red', 'Green']
+        && isTextOrNull(state.get('redFlagCaptured', null), 128)
+        && isTextOrNull(state.get('greenFlagCaptured', null), 128)
+        && isValidPlace(state.safehouse)
+        && isValidPlace(state.redFlag)
+        && isValidPlace(state.greenFlag);
+    }
+
+    function isValidPlace(place) {
+      return place is map
+        && place.keys().hasOnly(['position', 'placed', 'discovered', 'id', 'timestamp'])
+        && place.position is latlng
+        && place.placed is bool
+        && place.discovered is bool
+        && isText(place.id, 500)
+        && place.timestamp is timestamp;
+    }
+
+    function isActiveIn(team) {
+      return {'id': request.auth.uid, 'hasLost': false} in team;
+    }
+
+    function isIn(team) {
+      return isActiveIn(team) || {'id': request.auth.uid, 'hasLost': true} in team;
+    }
+
+    function isNewGame(game) {
+      return game.redPlayers == [{'id': request.auth.uid, 'hasLost': false}]
+        && game.greenPlayers == []
+        && game.battles == []
+        && game.gameState.state == 'Created'
+        && game.gameState.winners == 'Unknown'
+        && game.gameState.get('redFlagCaptured', null) == null
+        && game.gameState.get('greenFlagCaptured', null) == null;
+    }
+
+    function changes(before, after) {
+      return after.diff(before).affectedKeys();
+    }
+
+    /* Players add only themselves, to one team. */
+    function isJoining(before, after) {
+      let me = [{'id': request.auth.uid, 'hasLost': false}];
+      let changed = changes(before, after);
+      return before.gameState.state != 'Ended'
+        && ((changed.hasOnly(['redPlayers', 'multiplayerBattles']) && !isIn(before.redPlayers)
+            && after.redPlayers == before.redPlayers.concat(me))
+          || (changed.hasOnly(['greenPlayers', 'multiplayerBattles']) && !isIn(before.greenPlayers)
+            && after.greenPlayers == before.greenPlayers.concat(me)))
+        && hasSameBattleMode(before, after);
+    }
+
+    function hasSameBattleMode(before, after) {
+      return after.get('multiplayerBattles', false) == before.get('multiplayerBattles', false);
+    }
+
+    /* Settings, flags and the end of the game. The teams and the battles stay as they are. */
+    function isPlaying(before, after) {
+      let changed = changes(before, after);
+      let isCreator = before.redPlayers.size() > 0 && before.redPlayers[0].id == request.auth.uid;
+      return changed.hasOnly(['gameState', 'flagRadius', 'gameRadius', 'multiplayerBattles'])
+        && (isCreator || (!changed.hasAny(['flagRadius', 'gameRadius']) && hasSameBattleMode(before, after)))
+        && isNextState(before.gameState, after.gameState, isCreator)
+        && isValidPlay(before.gameState, after.gameState, isCreator, isIn(before.redPlayers), isIn(before.greenPlayers))
+        && isValidCapture(before.gameState.get('greenFlagCaptured', null), after.gameState.get('greenFlagCaptured', null), before.redPlayers)
+        && isValidCapture(before.gameState.get('redFlagCaptured', null), after.gameState.get('redFlagCaptured', null), before.greenPlayers);
+    }
+
+    function isNextState(before, after, isCreator) {
+      return (after.state == before.state && after.winners == before.winners)
+        || (isCreator && before.state in ['Created', 'SettingGame'] && after.state == 'SettingFlags' && after.winners == before.winners)
+        || (before.state == 'SettingFlags' && after.state == 'Started' && after.winners == before.winners
+          && after.redFlag.placed && after.greenFlag.placed)
+        || (before.state in ['SettingFlags', 'Started'] && after.state == 'Ended' && after.winners in ['Red', 'Green']);
+    }
+
+    function isValidPlay(before, after, isCreator, isRed, isGreen) {
+      return (isSamePlace(before.safehouse, after.safehouse, []) || (isCreator && before.state in ['Created', 'SettingGame']))
+        && (isSamePlace(before.redFlag, after.redFlag, ['discovered']) || (isRed && before.state == 'SettingFlags'))
+        && (isSamePlace(before.greenFlag, after.greenFlag, ['discovered']) || (isGreen && before.state == 'SettingFlags'));
+    }
+
+    /* The phones don't keep the time with the same precision. */
+    function isSamePlace(before, after, except) {
+      return changes(before, after).hasOnly(['timestamp'].concat(except));
+    }
+
+    function isValidCapture(before, after, opponents) {
+      return after == before || (after == request.auth.uid && isActiveIn(opponents));
+    }
+
+    /* A battle may take players out of the game, and they drop the flag. It never adds or removes players. */
+    function isBattling(before, after) {
+      return 'battles' in changes(before, after)
+        && after.redPlayers.size() == before.redPlayers.size()
+        && after.greenPlayers.size() == before.greenPlayers.size()
+        && after.battles.size() <= before.battles.size() + 1
+        && hasOnlyBattleChanges(before, after);
+    }
+
+    /* Players remove only themselves. */
+    function isLeaving(before, after) {
+      return after.battles.size() <= before.battles.size()
+        && hasLeft(before.redPlayers, after.redPlayers)
+        && hasLeft(before.greenPlayers, after.greenPlayers)
+        && hasOnlyBattleChanges(before, after);
+    }
+
+    function hasLeft(before, after) {
+      return !isIn(after) && before.hasAll(after) && after.size() == before.size() - (isIn(before) ? 1 : 0);
+    }
+
+    function hasOnlyBattleChanges(before, after) {
+      return changes(before, after).hasOnly(['redPlayers', 'greenPlayers', 'battles', 'gameState', 'multiplayerBattles'])
+        && hasSameBattleMode(before, after)
+        && changes(before.gameState, after.gameState).hasOnly(['redFlagCaptured', 'greenFlagCaptured'])
+        && after.gameState.get('redFlagCaptured', null) in [null, before.gameState.get('redFlagCaptured', null)]
+        && after.gameState.get('greenFlagCaptured', null) in [null, before.gameState.get('greenFlagCaptured', null)];
+    }
+
+    /* The last player who leaves deletes the game. */
+    function isLastPlayer(game) {
+      return game.redPlayers.size() + game.greenPlayers.size()
+        == (isIn(game.redPlayers) ? 1 : 0) + (isIn(game.greenPlayers) ? 1 : 0);
+    }
+
+    match /games/{gameID} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && isValidGame(gameID, request.resource.data)
+        && isNewGame(request.resource.data);
+      allow update: if isAuthenticated()
+        && isValidGame(gameID, request.resource.data)
+        && (isJoining(resource.data, request.resource.data)
+          || ((isIn(resource.data.redPlayers) || isIn(resource.data.greenPlayers))
+            && (isPlaying(resource.data, request.resource.data)
+              || isBattling(resource.data, request.resource.data)
+              || isLeaving(resource.data, request.resource.data))));
+      allow delete: if isAuthenticated() && isLastPlayer(resource.data);
+    }
+  }
+}
