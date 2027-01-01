@@ -13,7 +13,44 @@
           "package_name": "com.lamti.capturetheflag"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "556209415495-al51nofb8iqs59fm5npe35oat4j4l0g7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.lamti.capturetheflag",
+            "certificate_hash": "2da000e1f966ab3f4b4b194a3dbb246373003278"
+          }
+        },
+        {
+          "client_id": "556209415495-n7nkvmr02psqqml9bpufg2uj1l27ok6r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.lamti.capturetheflag",
+            "certificate_hash": "f13059b10d5eaea8bffe69fa408e8cdadfcfefbf"
+          }
+        },
+        {
+          "client_id": "556209415495-vipj8f2irrdv76g86jh8i9bllkmtqlim.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.lamti.capturetheflag",
+            "certificate_hash": "5fccdd8527f8ac7288386c5c4dd7e07c9d259be1"
+          }
+        },
+        {
+          "client_id": "556209415495-vm6lnjri4q3tddg02b4m8immp3t5pq78.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.lamti.capturetheflag",
+            "certificate_hash": "3ed005f33744a03113e89152d81c92d7dc12d132"
+          }
+        },
+        {
+          "client_id": "556209415495-0232pjlb8bl6na552lqs093l5mbl72d0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCHFPsfQToqxQY9I01avUHUpG4jg1iPusI"
@@ -21,7 +58,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "556209415495-0232pjlb8bl6na552lqs093l5mbl72d0.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "556209415495-tont15hp15u95kaklsj5n81uuu2v6b7i.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.lamti.capturetheflag"
+              }
+            }
+          ]
         }
       }
     }

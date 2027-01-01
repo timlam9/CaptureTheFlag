@@ -79,8 +79,8 @@ import { initializeAuth, inMemoryPersistence, browserPopupRedirectResolver, sign
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, runTransaction } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 import { getDatabase, ref, remove } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js";
 
-// Turn it on together with the login with Google and Apple in the Firebase console.
-const SOCIAL_LOGIN = false;
+// Add "apple" once the login with Apple is on in the Firebase console.
+const SOCIAL_LOGINS = ["google"];
 const DATABASE_URL = "https://corded-racer-341709-default-rtdb.europe-west1.firebasedatabase.app";
 
 const $ = id => document.getElementById(id);
@@ -233,7 +233,8 @@ await act("", async () => {
   auth = initializeAuth(app, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
   firestore = getFirestore(app);
   database = getDatabase(app);
-  $("social").hidden = !SOCIAL_LOGIN;
+  $("social").hidden = false;
+  for (const button of $("social").children) button.hidden = !SOCIAL_LOGINS.includes(button.dataset.provider);
 });
 </script>
 </body>

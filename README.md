@@ -12,16 +12,21 @@ web page where players delete their account.
 
 ## Login with Google and Apple
 
-The buttons stay hidden on each phone until the login is set up:
+The login with Google is on, for Android and for the web page. The buttons stay hidden where the login isn't set up yet.
 
-1. Firebase › Authentication › Sign-in method: turn on **Google** and **Apple**. Apple on Android and on the web page,
-   and the deletion of Apple accounts, also need the Services ID, the Team ID and a key from the Apple Developer site.
-2. Firebase › Project settings › the Android app: add the SHA-1 and SHA-256 of the debug key, of the upload key and of
-   Play App Signing.
-3. Apple Developer › Identifiers › `com.lamti.capturetheflag`: turn on **Sign in with Apple**.
-4. Download `androidApp/google-services.json` and `GoogleService-Info.plist` again, and copy the `REVERSED_CLIENT_ID` of
-   the second one to `GOOGLE_REVERSED_CLIENT_ID` in `Config.xcconfig`.
-5. Set `SOCIAL_LOGIN` to `true` in `hosting/delete-account.html` and publish the page.
+For the iPhone:
+
+1. Apple Developer › Identifiers › `com.lamti.capturetheflag`: turn on **Sign in with Apple**.
+2. Firebase › Authentication › Sign-in method: turn on **Apple**. The deletion of Apple accounts also needs the Services
+   ID, the Team ID and a key from the Apple Developer site.
+3. Download `GoogleService-Info.plist` again, and copy its `REVERSED_CLIENT_ID` to `GOOGLE_REVERSED_CLIENT_ID` in
+   `Config.xcconfig`. Both buttons appear.
+
+For the login with Apple on Android and on the web page, after the steps above: set `APPLE_LOGIN` to `true` in
+`AndroidSocialLogin.kt`, and add `"apple"` to `SOCIAL_LOGINS` in `hosting/delete-account.html`.
+
+Google knows the Android app by the keys that sign it: the debug key, the upload key and the one of Play App Signing. Add
+the SHA-1 and SHA-256 of any new key in Firebase › Project settings, and download `androidApp/google-services.json` again.
 
 ## The page that deletes accounts
 

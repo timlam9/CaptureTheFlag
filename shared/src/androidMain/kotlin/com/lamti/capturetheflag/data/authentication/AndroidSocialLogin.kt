@@ -37,7 +37,7 @@ class AndroidSocialLogin(private val context: Context) : SocialLogin {
         ?.let(context::getString)
 
     override val providers: List<SocialProvider> =
-        if (webClientID == null) emptyList() else SocialProvider.entries
+        if (webClientID == null) emptyList() else SocialProvider.entries.filter { it != SocialProvider.Apple || APPLE_LOGIN }
 
     private val auth get() = FirebaseAuth.getInstance()
 
@@ -107,6 +107,8 @@ class AndroidSocialLogin(private val context: Context) : SocialLogin {
 
     private companion object {
 
+        /** Set it to true once the login with Apple is on in the Firebase console. */
+        const val APPLE_LOGIN = false
         const val WEB_LOGIN_CLOSED = "ERROR_WEB_CONTEXT_CANCELED"
     }
 }
